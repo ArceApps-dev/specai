@@ -18,7 +18,7 @@ fi
 
 if [[ "$UNINSTALL" == true ]]; then
   echo "🗑️  Removing specai hooks..."
-  for hook in pre-implement post-task; do
+  for hook in pre-commit post-commit; do
     if [[ -L "${GIT_HOOKS}/${hook}" ]] || [[ -f "${GIT_HOOKS}/${hook}" ]]; then
       rm -f "${GIT_HOOKS}/${hook}"
       echo "   ✓ Removed ${hook}"

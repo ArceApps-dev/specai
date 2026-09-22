@@ -153,47 +153,27 @@ uninstall_plugin() {
     echo -e "\n${GREEN}${BOLD}Desinstalación completada.${NC}\n"
 }
 
-# Setup OpenCode Subagents
+# OpenCode discovers SpecAI commands and skills from its plugin.
 setup_opencode() {
-    echo -e "${BLUE}Iniciando configuración de subagentes para OpenCode...${NC}"
-    if [ -f "${REPO_ROOT}/scripts/setup-agents.sh" ]; then
-        bash "${REPO_ROOT}/scripts/setup-agents.sh"
-    else
-        echo -e "${RED}Error: No se encontró el script scripts/setup-agents.sh${NC}"
-    fi
+    echo "OpenCode loads SpecAI commands and skills from its plugin."
 }
 
-# Configure Subagents Models
-configure_models() {
-    echo -e "${BLUE}Configurando modelos de los subagentes...${NC}"
-    if [ -f "${REPO_ROOT}/scripts/configure-agents.sh" ]; then
-        bash "${REPO_ROOT}/scripts/configure-agents.sh"
-    else
-        echo -e "${RED}Error: No se encontró el script scripts/configure-agents.sh${NC}"
-    fi
-}
-
-# Uninstall OpenCode agents
+# Retained as a harmless compatibility command for older CLI users.
 uninstall_opencode() {
-    echo -e "${BLUE}Iniciando desinstalación de agentes de OpenCode...${NC}"
-    if [ -f "${REPO_ROOT}/scripts/uninstall-agents.sh" ]; then
-        bash "${REPO_ROOT}/scripts/uninstall-agents.sh"
+    echo "OpenCode has no SpecAI-specific agent configuration to remove."
+}
+
+cmd_config() {
+    local config_file="${XDG_CONFIG_HOME:-$HOME/.config}/specai/config.json"
+    if [[ -f "$config_file" ]]; then
+        printf 'General SpecAI settings: %s\n' "$config_file"
+        cat "$config_file"
     else
-        echo -e "${RED}Error: No se encontró scripts/uninstall-agents.sh${NC}"
+        printf 'No settings yet. Run: bash scripts/specai-init.sh\n'
     fi
 }
 
-# Uninstall OpenCode agents AND delete ~/.config/specai/
-purge_opencode() {
-    echo -e "${BLUE}Purgando specai de OpenCode (agentes + configuración)...${NC}"
-    if [ -f "${REPO_ROOT}/scripts/uninstall-agents.sh" ]; then
-        bash "${REPO_ROOT}/scripts/uninstall-agents.sh" --purge-config
-    else
-        echo -e "${RED}Error: No se encontró scripts/uninstall-agents.sh${NC}"
-    fi
-}
-
-# Update: re-link plugin + re-inject agents (delegates to cmd_update)
+# Update detected plugin and skill integrations.
 update_all() {
     cmd_update "$@"
 }
@@ -506,18 +486,12 @@ show_menu() {
         echo -e "    ${BOLD}3)${NC} ${GREEN}Instalar${NC} skills de specai en Hermes"
         echo -e "    ${BOLD}4)${NC} ${RED}Desinstalar${NC} skills de specai de Hermes"
         echo ""
-        echo -e "  ${CYAN}[OpenCode / Subagentes]${NC}"
-        echo -e "    ${BOLD}5)${NC} Inyectar/Configurar subagentes en OpenCode"
-        echo -e "    ${BOLD}6)${NC} Configurar modelos de subagentes"
-        echo -e "    ${BOLD}7)${NC} ${RED}Desinstalar${NC} agentes de OpenCode"
-        echo -e "    ${BOLD}8)${NC} ${RED}Purgar${NC} agentes + configuración de OpenCode"
-        echo ""
         echo -e "  ${CYAN}[Actualización]${NC}"
-        echo -e "    ${BOLD}9)${NC} ${GREEN}Actualizar${NC} plugin + agentes + skills Hermes (post git pull)"
+        echo -e "    ${BOLD}5)${NC} ${GREEN}Actualizar${NC} plugins y skills (post git pull)"
         echo ""
-        echo -e "  ${BOLD}10)${NC} Salir"
+        echo -e "  ${BOLD}6)${NC} Salir"
         echo ""
-        read -rp "Seleccioná una opción [1-10]: " opt
+        read -rp "Seleccioná una opción [1-6]: " opt
         case $opt in
             1)
                 print_header
@@ -541,36 +515,10 @@ show_menu() {
                 ;;
             5)
                 print_header
-                setup_opencode
-                read -n 1 -s -r -p "Presioná cualquier tecla para volver..."
-                ;;
-            6)
-                print_header
-                configure_models
-                read -n 1 -s -r -p "Presioná cualquier tecla para volver..."
-                ;;
-            7)
-                print_header
-                uninstall_opencode
-                read -n 1 -s -r -p "Presioná cualquier tecla para volver..."
-                ;;
-            8)
-                print_header
-                echo -e "${YELLOW}⚠️  Esto eliminará los agentes Y el directorio ~/.config/specai/${NC}"
-                read -rp "¿Estás seguro? [s/N]: " confirm
-                if [[ "$confirm" =~ ^[sS]$ ]]; then
-                    purge_opencode
-                else
-                    echo -e "${BLUE}Cancelado.${NC}"
-                fi
-                read -n 1 -s -r -p "Presioná cualquier tecla para volver..."
-                ;;
-            9)
-                print_header
                 update_all
                 read -n 1 -s -r -p "Presioná cualquier tecla para volver..."
                 ;;
-            10)
+            6)
                 echo -e "\n${BLUE}¡Chau!${NC}\n"
                 exit 0
                 ;;
@@ -735,7 +683,7 @@ cmd_update() {
 
     local harnesses
     harnesses=$(detect_harnesses)
-    echo -e "${BLUE}Refrescando proyecciones y subagentes en harnesses: ${harnesses:-ninguno}${NC}"
+        echo -e "${BLUE}Refrescando plugins y skills: ${harnesses:-ninguno}${NC}"
 
     if [ -n "$harnesses" ]; then
         for h in $harnesses; do
@@ -779,60 +727,15 @@ cmd_doctor() {
     local harnesses
     harnesses=$(detect_harnesses)
 
-    local harness_exit=0
     local doctor_exit=0
-    local has_fail=0
-    local has_warn=0
 
     if [[ "$json_mode" -eq 1 ]]; then
-        local harness_out="{}"
         local doctor_out="{}"
-        if [[ -n "$harnesses" && -f "${REPO_ROOT}/scripts/specai-harness-doctor.sh" ]]; then
-            harness_out=$(bash "${REPO_ROOT}/scripts/specai-harness-doctor.sh" --json 2>/dev/null) || harness_exit=$?
-        fi
         if [ -f "${REPO_ROOT}/scripts/specai-doctor.sh" ]; then
             doctor_out=$(bash "${REPO_ROOT}/scripts/specai-doctor.sh" "$@" 2>/dev/null) || doctor_exit=$?
         fi
-
-        if [[ "$harness_exit" -ge 2 || "$doctor_exit" -ge 2 ]]; then
-            has_fail=1
-        elif [[ "$harness_exit" -eq 1 || "$doctor_exit" -eq 1 ]]; then
-            has_warn=1
-        fi
-
-        python3 - "${harnesses}" "${harness_out}" "${doctor_out}" "${has_fail}" "${has_warn}" <<'PY'
-import json, sys
-harnesses_str, harness_json, doctor_json, has_fail, has_warn = sys.argv[1:6]
-try:
-    harness_data = json.loads(harness_json)
-except Exception:
-    harness_data = {}
-try:
-    doctor_data = json.loads(doctor_json)
-except Exception:
-    doctor_data = {}
-
-harnesses_list = harnesses_str.split() if harnesses_str else []
-
-if has_fail == "1" or doctor_data.get("fail", 0) > 0 or harness_data.get("overall") == "FAIL":
-    overall = "FAIL"
-elif has_warn == "1" or doctor_data.get("warn", 0) > 0 or harness_data.get("overall") == "WARN":
-    overall = "WARN"
-else:
-    overall = "OK"
-
-payload = {
-    "overall": overall,
-    "detected_harnesses": harnesses_list,
-    "harness_doctor": harness_data,
-    "doctor": doctor_data
-}
-print(json.dumps(payload, ensure_ascii=False, indent=2))
-PY
-        if [[ "$has_fail" -eq 1 ]]; then
-            return 2
-        fi
-        return 0
+        cat <<<"$doctor_out"
+        return "$doctor_exit"
     fi
 
     echo -e "${BLUE}${BOLD}═══════════════════════════════════════════════════════${NC}"
@@ -840,26 +743,11 @@ PY
     echo -e "${BLUE}${BOLD}═══════════════════════════════════════════════════════${NC}"
     echo -e "${CYAN}Harnesses detectados:${NC} ${harnesses:-ninguno}"
     echo ""
-
-    # 1. Native harness doctor (only if harnesses are detected)
-    if [ -n "$harnesses" ] && [ -f "${REPO_ROOT}/scripts/specai-harness-doctor.sh" ]; then
-        echo -e "${BLUE}${BOLD}[1/2] Diagnóstico de Harnesses y Subagentes...${NC}"
-        bash "${REPO_ROOT}/scripts/specai-harness-doctor.sh" || harness_exit=$?
-        echo ""
-    else
-        echo -e "${BLUE}${BOLD}[1/2] Diagnóstico de Harnesses y Subagentes...${NC}"
-        echo -e "  ${YELLOW}ℹ No se detectaron harnesses activos para auditar.${NC}"
-        echo ""
-    fi
-
-    # 2. General SpecAI doctor
     if [ -f "${REPO_ROOT}/scripts/specai-doctor.sh" ]; then
-        echo -e "${BLUE}${BOLD}[2/2] Diagnóstico de Configuración y Skills...${NC}"
+        echo -e "${BLUE}${BOLD}Diagnóstico de configuración y skills...${NC}"
         bash "${REPO_ROOT}/scripts/specai-doctor.sh" "$@" || doctor_exit=$?
         echo ""
     fi
-
-    # 3. Check extra detected harness link health (Hermes / Universal)
     if [[ " $harnesses " =~ " hermes " ]]; then
         local hermes_count=0
         if [ -d "${HERMES_SKILLS_DIR}" ]; then
@@ -884,27 +772,7 @@ PY
         fi
     fi
 
-    if [[ "$harness_exit" -ge 2 || "$doctor_exit" -ge 2 ]]; then
-        has_fail=1
-    elif [[ "$harness_exit" -eq 1 || "$doctor_exit" -eq 1 ]]; then
-        has_warn=1
-    fi
-
-    echo ""
-    echo -e "${CYAN}${BOLD}───────────────────────────────────────────────────────${NC}"
-    echo -e "${CYAN}${BOLD}  Resumen Consolidado de Diagnóstico SpecAI${NC}"
-    echo -e "${CYAN}${BOLD}───────────────────────────────────────────────────────${NC}"
-    echo -e "  Harnesses evaluados: ${harnesses:-ninguno}"
-    if [[ "$has_fail" -eq 1 ]]; then
-        echo -e "  ${RED}✘ Estado global: FALLO (se detectaron errores críticos)${NC}"
-        return 2
-    elif [[ "$has_warn" -eq 1 ]]; then
-        echo -e "  ${YELLOW}⚠ Estado global: ADVERTENCIAS (el entorno funciona pero tiene advertencias)${NC}"
-        return 0
-    else
-        echo -e "  ${GREEN}✓ Estado global: SALUDABLE (todos los componentes OK)${NC}"
-        return 0
-    fi
+    return "$doctor_exit"
 }
 
 # Help / Usage
@@ -917,11 +785,11 @@ show_help() {
     echo -e "  ${RED}unlink${NC}              Desvincula y limpia SpecAI de los harnesses detectados"
     echo -e "  ${GREEN}install${NC}             Instala SpecAI en los harnesses detectados"
     echo -e "  ${GREEN}update${NC}              Actualiza SpecAI desde el origen remoto"
-    echo -e "  ${CYAN}doctor${NC}              Verifica la salud de los harnesses y roles"
-    echo -e "  ${BLUE}config${NC}              Abre la interfaz interactiva (TUI)"
+    echo -e "  ${CYAN}doctor${NC}              Verifica configuración, skills y proyecto"
+    echo -e "  ${BLUE}config${NC}              Muestra la configuración general"
     echo -e "  ${YELLOW}help${NC}                Muestra esta ayuda"
     echo ""
-    echo -e "Si ejecutás ./specai sin argumentos, se abrirá el menú interactivo (TUI)."
+    echo -e "Si ejecutás ./specai sin argumentos, se abrirá el menú interactivo."
 }
 
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
@@ -989,7 +857,7 @@ if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
             ;;
         config|--config)
             shift 2>/dev/null || true
-            bash "${REPO_ROOT}/scripts/specai-tui.sh" "$@"
+            cmd_config "$@"
             ;;
         detect-harnesses|--detect-harnesses)
             detect_harnesses
@@ -1009,10 +877,6 @@ if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
         uninstall-opencode|--uninstall-opencode)
             shift 2>/dev/null || true
             uninstall_opencode "$@"
-            ;;
-        purge|--purge)
-            shift 2>/dev/null || true
-            purge_opencode "$@"
             ;;
         update|--update|-u)
             shift 2>/dev/null || true

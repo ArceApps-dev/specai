@@ -1,11 +1,4 @@
 ---
-description: "Open interactive TUI for configuring specai agents and settings."
+description: "View or change general SpecAI settings."
 ---
-Launch the specai TUI configuration tool by running: bash scripts/specai-tui.sh
-
-This opens an interactive menu where the user can:
-- View current configuration
-- Change agent models
-- Apply profiles (Economic, Balanced, Premium)
-- Set language, commit mode, senior mode
-- Reset to defaults
+Read or update `~/.config/specai/config.json` as requested. The supported general setting is document `language`. SpecAI does not have persistent agent roles, per-role model settings, or model profiles.

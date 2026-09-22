@@ -1,22 +1,12 @@
-# [Feature Name] — Spec
+# [Feature] — Spec
 
-> Living document. Updated as requirements are confirmed during implementation.
-> Owned by `specai-documentation`.
+**Feature ID:** `YYYYMMDD-slug`
+**Delta status:** proposed
 
-## Capabilities
+## Behavior and invariants
 
-### Capability: [Name]
+- [Observable rule and relevant edge case.]
 
-The system MUST [observable behavior].
+## Project spec delta
 
-#### Scenario: [Happy path]
-- GIVEN [precondition]
-- WHEN [action]
-- THEN [expected outcome]
-
-#### Scenario: [Edge case]
-- GIVEN [precondition]
-- WHEN [action]
-- THEN [expected outcome]
-
-Status: [ ] pending | [verified] confirmed by tests
+- [Affected spec, added/changed/removed rule, and reason.]

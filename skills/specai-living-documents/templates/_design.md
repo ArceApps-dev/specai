@@ -1,44 +1,11 @@
-# [Feature Name] — Design
+# [Feature] — Design
 
-> Mostly static after brainstorming. Update only when a design decision changes.
-> Record all changes in the Decisions Log.
+**Feature ID:** `YYYYMMDD-slug`
 
-## Technical Approach
+## Decision
 
-[One paragraph: overall strategy and why.]
+[Chosen approach and why it meets the spec.]
 
-## File Map
+## Material trade-offs
 
-| File | Action | Responsibility |
-|------|--------|----------------|
-| `src/path/to/new.ts` | Create | [What it does] |
-| `src/path/to/existing.ts` | Modify | [What changes] |
-
-## Data Flow
-
-```
-Input → Validator → Service → Repository → DB
-                       ↓
-                 Event Bus → Subscriber
-```
-
-## Key Interfaces
-
-```typescript
-interface ExampleService {
-  doThing(input: Input): Promise<Output>;
-}
-```
-
-## Testing Strategy
-
-| Layer | What | How |
-|-------|------|-----|
-| Unit | [logic] | [approach] |
-| Integration | [flow] | [approach] |
-
-## Decisions Log
-
-| Date | Decision | Reason |
-|------|----------|--------|
-| [date] | [what was decided] | [why it beat alternatives] |
+- [Only alternatives or risks that changed the decision.]

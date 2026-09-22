@@ -5,17 +5,15 @@
  * Overrides the built-in `skill` tool to load specai skills from our directory
  * without registering them in OpenCode's skill system (which would auto-generate
  * slash commands for every skill).
- * Registers specai-configure-model tool for runtime model changes.
+ * Does not register or configure persistent agent roles.
  */
 
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
-import { execFileSync } from 'child_process';
 import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const AGENT_ROSTER_FILE = path.resolve(__dirname, '../../scripts/agent-roster.json');
 
 const extractAndStripFrontmatter = (content) => {
   const match = content.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
@@ -39,67 +37,18 @@ const extractAndStripFrontmatter = (content) => {
 
 let _bootstrapCache = undefined;
 
-const CONFIG_DIR = () => {
-  const homeDir = os.homedir();
-  const envConfigDir = (() => {
-    const p = process.env.OPENCODE_CONFIG_DIR;
-    if (!p || typeof p !== 'string') return null;
-    const trimmed = p.trim();
-    if (!trimmed) return null;
-    if (trimmed.startsWith('~/')) return path.join(homeDir, trimmed.slice(2));
-    if (trimmed === '~') return homeDir;
-    return path.resolve(trimmed);
-  })();
-  return envConfigDir || path.join(homeDir, '.config/opencode');
-};
-
-const SPECAI_CONFIG_DIR = () => path.join(os.homedir(), '.config', 'specai');
-
-const SPECAI_CONFIG_FILE = () => {
-  const activeConfigFile = path.join(SPECAI_CONFIG_DIR(), 'config.opencode.json');
-  return fs.existsSync(activeConfigFile)
-    ? activeConfigFile
-    : path.join(SPECAI_CONFIG_DIR(), 'config.json');
-};
-
-const readAgentRoster = () => {
-  const roster = JSON.parse(fs.readFileSync(AGENT_ROSTER_FILE, 'utf8'));
-  return roster.agents;
-};
-
-const readRosterModels = () => Object.fromEntries(
-  readAgentRoster().map(agent => [agent.name, agent.defaultModel]),
-);
-
-const readFullConfig = () => {
-  const configFile = SPECAI_CONFIG_FILE();
-  const defaults = {
-    agentModels: readRosterModels(),
-    language: 'auto',
-    soul: { path: null, preset: 'default' },
-  };
-  if (!fs.existsSync(configFile)) return defaults;
+const readConfig = () => {
+  const configRoot = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
+  const configFile = path.join(configRoot, 'specai', 'config.json');
   try {
-    const raw = fs.readFileSync(configFile, 'utf8');
-    const config = JSON.parse(raw);
-    return {
-      agentModels: { ...defaults.agentModels, ...(config.agentModels || {}) },
-      language: config.language || defaults.language,
-      soul: config.soul || defaults.soul,
-    };
+    return JSON.parse(fs.readFileSync(configFile, 'utf8'));
   } catch {
-    return defaults;
+    return {};
   }
 };
 
-const readAgentModels = () => readFullConfig().agentModels;
-
-export const SpecaiPlugin = async ({ client, directory }) => {
-  const homeDir = os.homedir();
+export const SpecaiPlugin = async () => {
   const specaiSkillsDir = path.resolve(__dirname, '../../skills');
-  const configDir = CONFIG_DIR();
-  const specaiScriptsDir = path.resolve(__dirname, '../../scripts');
-  const rosterAgents = readAgentRoster().map(agent => agent.name);
 
   // Build the available skills catalog once at startup
   const specaiSkills = fs.readdirSync(specaiSkillsDir, { withFileTypes: true })
@@ -136,12 +85,8 @@ ${skillsXml}
     const fullContent = fs.readFileSync(skillPath, 'utf8');
     const { content } = extractAndStripFrontmatter(fullContent);
 
-    const config = readFullConfig();
-    const models = config.agentModels;
-    const language = config.language;
-    const modelTable = Object.entries(models)
-      .map(([agent, model]) => `- \`${agent}\` → \`${model}\``)
-      .join('\n');
+    const config = readConfig();
+    const language = config.language || 'auto';
     const langInstruction = language === 'auto'
       ? 'Write documents (plans, tasks, designs, specs, changelogs, READMEs) in the same language the user is speaking. If the user writes in Spanish, write docs in Spanish. If English, write in English.'
       : `Write all documents (plans, tasks, designs, specs, changelogs, READMEs) in ${language}.`;
@@ -169,16 +114,8 @@ When skills reference tools you don't have, substitute OpenCode equivalents:
 
 Use OpenCode's native \`skill\` tool to list and load skills.
 
-**Current specai agent models (from ~/.config/specai/config.json):**
-${modelTable}
-
-To change a model at any time, use the \`specai-configure-model\` tool with:
-- \`agent\`: one of the canonical roster names (${rosterAgents.join(', ')})
-- \`model\`: the full model ID (e.g., minimax/MiniMax-M3)
-Or run: \`bash scripts/configure-agents.sh <agent> <model>\`
-
 **Document language:** ${langInstruction}
-Change with \`bash scripts/configure-agents.sh --language <code>\` or edit \`~/.config/specai/config.json\``;
+Change it in \`~/.config/specai/config.json\``;
 
     _bootstrapCache = `<EXTREMELY_IMPORTANT>
 You have specai.
@@ -263,59 +200,5 @@ ${toolMapping}
       },
     },
 
-    tools: [
-      {
-        name: 'specai-configure-model',
-        description: `Change the AI model used by a specai subagent (${rosterAgents.join(', ')}). Updates the active specai config (config.opencode.json when present, otherwise config.json) and applies the change to OpenCode.`,
-        parameters: {
-          type: 'object',
-          properties: {
-            agent: {
-              type: 'string',
-              enum: rosterAgents,
-              description: 'The subagent to update',
-            },
-            model: {
-              type: 'string',
-              description: 'Full model ID (e.g., minimax/MiniMax-M3, opencode-go/kimi-k2.6)',
-            },
-          },
-          required: ['agent', 'model'],
-        },
-        execute: async (params) => {
-          const { agent, model } = params;
-          const configFile = SPECAI_CONFIG_FILE();
-          const scriptsDir = specaiScriptsDir;
-
-          fs.mkdirSync(path.dirname(configFile), { recursive: true });
-
-          let config = { agentModels: {} };
-          if (fs.existsSync(configFile)) {
-            try {
-              config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
-            } catch { /* use defaults */ }
-          }
-          if (!config.agentModels) config.agentModels = {};
-          config.agentModels[agent] = model;
-          fs.writeFileSync(configFile, JSON.stringify(config, null, 2) + '\n', 'utf8');
-
-          // Apply via configure-agents.sh
-          const scriptPath = path.join(scriptsDir, 'configure-agents.sh');
-          if (fs.existsSync(scriptPath)) {
-            try {
-              execFileSync('bash', [scriptPath, agent, model], {
-                stdio: 'pipe',
-                timeout: 30000,
-              });
-            } catch (e) {
-              const stderr = e.stderr?.toString() || '';
-              return `Config updated but agent apply had issues (agent may still need recreation): ${stderr}`;
-            }
-          }
-
-          return `✅ ${agent} model changed to ${model}. Active config saved to ${configFile}. OpenCode agent updated.`;
-        },
-      },
-    ],
   };
 };

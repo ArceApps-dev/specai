@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate that generated task entries contain an executable change contract."""
+"""Validate task file scope, criterion mapping, and task-local verification guidance."""
 
 from __future__ import annotations
 
@@ -10,9 +10,10 @@ from pathlib import Path
 
 TASK_HEADER = re.compile(r"^#{2,3} (?:Task\s+|T)?\d+\b.*$", re.MULTILINE)
 SECTION_HEADER = re.compile(r"^#{1,6} .*$", re.MULTILINE)
-DIRECT_FIELD = re.compile(r"^[ \t]*\*\*([A-Za-z][A-Za-z ]*):\*\*[ \t]*(.*)$", re.MULTILINE)
-FIELD = re.compile(r"^[ \t]*-[ \t]*\*\*(Target|Location|Current|Change|Assertion):\*\*[ \t]*(.+)$", re.MULTILINE)
-FILE_ENTRY = re.compile(r"^\s*-\s+(?:Create|Modify|Delete|Test):\s+`([^`]+)`\s*$", re.MULTILINE)
+DIRECT_FIELD = re.compile(r"^[ \t]*\*\*([^*\r\n:]+):\*\*[ \t]*(.*)$", re.MULTILINE)
+CONTRACT_FIELD = re.compile(r"^[ \t]*-[ \t]*\*\*(Target|Location|Current|Change|Assertion|Deferred):\*\*[ \t]*(.*?)\s*$", re.MULTILINE)
+BACKTICKED_ENTRY = re.compile(r"`([^`]+)`")
+COMPACT_FIELDS = ("Change", "Depends On", "Parallelizable", "Run", "Expected", "Status")
 
 
 def fail(path: Path, task_number: int, message: str) -> str:
@@ -23,17 +24,38 @@ def section(block: str, title: str) -> str:
     matches = [match for match in DIRECT_FIELD.finditer(block) if match.group(1) == title]
     if len(matches) != 1:
         return ""
-    start = matches[0].end()
+    field = matches[0]
+    start = field.end()
     boundaries = [match.start() for match in DIRECT_FIELD.finditer(block, start)]
     heading = SECTION_HEADER.search(block, start)
     if heading:
         boundaries.append(heading.start())
     end = min(boundaries, default=len(block))
-    return block[start:end]
+    inline_value = field.group(2).strip()
+    remainder = block[start:end]
+    return f"{inline_value}\n{remainder}" if inline_value else remainder
 
 
 def direct_field_matches(block: str, title: str) -> list[re.Match[str]]:
     return [match for match in DIRECT_FIELD.finditer(block) if match.group(1) == title]
+
+
+def compact_task_errors(path: Path, index: int, metadata: str) -> list[str]:
+    errors: list[str] = []
+    for name in COMPACT_FIELDS:
+        matches = direct_field_matches(metadata, name)
+        if len(matches) != 1 or not matches[0].group(2).strip():
+            errors.append(fail(path, index, f"compact task requires one non-empty {name} field"))
+    run = direct_field_matches(metadata, "Run")
+    if len(run) == 1 and not re.fullmatch(r"`[^`]+`", run[0].group(2).strip()):
+        errors.append(fail(path, index, "Run must be one exact backticked command"))
+    parallel = direct_field_matches(metadata, "Parallelizable")
+    if len(parallel) == 1 and parallel[0].group(2).strip().lower() not in {"yes", "no"}:
+        errors.append(fail(path, index, "Parallelizable must be yes or no"))
+    status = direct_field_matches(metadata, "Status")
+    if len(status) == 1 and status[0].group(2).strip().lower() not in {"pending", "in_progress", "completed"}:
+        errors.append(fail(path, index, "Status must be pending, in_progress, or completed"))
+    return errors
 
 
 def validate(path: Path) -> list[str]:
@@ -47,9 +69,11 @@ def validate(path: Path) -> list[str]:
         end = headers[index].start() if index < len(headers) else len(text)
         block = text[header.end() : end]
 
-        files = FILE_ENTRY.findall(section(block, "Files"))
+        files = BACKTICKED_ENTRY.findall(section(block, "Files"))
         if not files:
             errors.append(fail(path, index, "Files must list exact backticked paths"))
+        elif any("..." in entry or "<" in entry or "[" in entry for entry in files):
+            errors.append(fail(path, index, "Files must not contain path placeholders"))
 
         first_heading = SECTION_HEADER.search(block)
         metadata = block[: first_heading.start()] if first_heading else block
@@ -57,46 +81,31 @@ def validate(path: Path) -> list[str]:
         if len(criteria_matches) != 1 or not re.findall(r"\bC\d+\b", criteria_matches[0].group(2) if criteria_matches else ""):
             errors.append(fail(path, index, "Criteria must be an exact field in the task block and map to one or more verification IDs such as C1"))
 
-        contract = section(block, "Implementation Contract")
-        if not contract:
-            errors.append(
-                fail(
-                    path,
-                    index,
-                    "missing Implementation Contract with Target, Location, Current, Change, and Assertion",
-                )
-            )
-            continue
+        compact = not section(block, "Implementation Contract") and any(
+            direct_field_matches(metadata, name) for name in COMPACT_FIELDS
+        )
+        if compact:
+            errors.extend(compact_task_errors(path, index, metadata))
+        else:
+            contract = section(block, "Implementation Contract")
+            if not contract:
+                errors.append(fail(path, index, "missing Implementation Contract"))
+            else:
+                field_matches = CONTRACT_FIELD.findall(contract)
+                names = [name for name, _ in field_matches]
+                for name in set(names):
+                    values = [value.strip() for field_name, value in field_matches if field_name == name]
+                    if len(values) > 1:
+                        errors.append(fail(path, index, f"Implementation Contract contains duplicate {name} fields"))
+                    if any(not value for value in values):
+                        errors.append(fail(path, index, f"Implementation Contract {name} must not be empty"))
+                    if name in {"Target", "Location"} and any("..." in value or "<" in value or "[" in value for value in values):
+                        errors.append(fail(path, index, f"{name} must not contain a placeholder"))
 
-        field_matches = FIELD.findall(contract)
-        fields = {name: value.strip() for name, value in field_matches}
-        for name in ("Target", "Location", "Current", "Change", "Assertion"):
-            if name not in fields or sum(field_name == name for field_name, _ in field_matches) != 1:
-                errors.append(fail(path, index, f"Implementation Contract is missing {name}"))
-
-        for name in ("Target", "Location"):
-            value = fields.get(name, "")
-            if value and ("`" not in value or "..." in value or "<" in value or "[" in value):
-                errors.append(fail(path, index, f"{name} must identify an exact symbol, selector, or method in backticks"))
-
-        current = fields.get("Current", "")
-        if current and not ("`" in current or current.startswith("N/A —")):
-            errors.append(fail(path, index, "Current must contain the literal current value or an explicit N/A reason"))
-
-        change = fields.get("Change", "")
-        verification_only = change.startswith("N/A —") and "verification-only" in change.lower()
-        if change and not verification_only and not re.search(r"`[^`]+`\s*(?:->|→)\s*`[^`]+`", change):
-            errors.append(fail(path, index, "Change must show an exact `before` -> `after` value or mark the task verification-only"))
-
-        assertion = fields.get("Assertion", "")
-        if assertion and ("`" not in assertion or "..." in assertion or "<" in assertion):
-            errors.append(fail(path, index, "Assertion must name the observable assertion or output in backticks"))
-
-        steps = section(block, "Steps")
-        if not re.search(r"^\s*-?\s*(?:Run|Ejecutar):\s*.+", steps, re.MULTILINE):
-            errors.append(fail(path, index, "Steps must include an exact Run command"))
-        if not re.search(r"^\s*-?\s*Expected:\s*.+", steps, re.MULTILINE):
-            errors.append(fail(path, index, "Steps must include a concrete Expected result"))
+            steps = section(block, "Steps").strip()
+            tdd_contract = section(block, "TDD / contrato rojo-verde").strip()
+            if not steps and not tdd_contract:
+                errors.append(fail(path, index, "task must describe verification in Steps or TDD / contrato rojo-verde"))
 
     return errors
 

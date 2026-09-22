@@ -17,13 +17,12 @@ APPROVED_COMMAND_IDS = frozenset(
         "specai-verify",
         "specai-review",
         "specai-iterate",
-        "specai-mode",
         "specai-audit",
-        "specai-audit-plan",
         "specai-backlog",
         "specai-init",
         "specai-finish",
         "specai-config",
+        "specai-write-propose",
     }
 )
 

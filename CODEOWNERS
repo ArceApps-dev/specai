@@ -8,7 +8,6 @@
 /                         @ArceApps
 /.github/                 @ArceApps
 /AGENTS.md                @ArceApps
-/CLAUDE.md                @ArceApps
 /GEMINI.md                @ArceApps
 /README.md                @ArceApps
 /README.es.md             @ArceApps
@@ -24,7 +23,6 @@
 /scripts/                 @ArceApps
 /.opencode/               @ArceApps
 /.antigravity-plugin/     @ArceApps
-/.claude-plugin/          @ArceApps
 /.codex-plugin/           @ArceApps
 /.cursor-plugin/          @ArceApps
 

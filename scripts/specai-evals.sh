@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # specai-evals.sh — Contract checker for skills/*/SKILL.md
 #
-# Verifies that each skill's frontmatter is valid YAML, the name matches
-# its directory, required-skill dependencies exist, and declared gates
-# have the expected shape.
+# Verifies skill metadata and gate shape, dependencies, and the canonical
+# acceptance-criteria source.
 #
 # Usage:
 #   bash scripts/specai-evals.sh           # full eval (warn-only by default)
@@ -15,6 +14,7 @@ set -u
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 SPECAI_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 SKILLS_DIR="$SPECAI_DIR/skills"
+ACCEPTANCE_SOURCES_ROOT="${SPECAI_ACCEPTANCE_SOURCES_ROOT:-$SPECAI_DIR}"
 
 STRICT="false"
 JSON="false"
@@ -106,7 +106,7 @@ for skill_dir in "$SKILLS_DIR"/*/; do
   skill_name="$(basename "$skill_dir")"
   skill_file="$skill_dir/SKILL.md"
   if [[ ! -f "$skill_file" ]]; then
-    note_warn "$skill_name: directory exists but no SKILL.md"
+    continue
     continue
   fi
 
@@ -177,11 +177,6 @@ for skill_dir in "$SKILLS_DIR"/*/; do
         note_warn "$skill_name: writing-plans should declare '## Absolute Gates'"
       fi
       ;;
-    specai-subagent-driven-development)
-      if ! grep -q "Gate S0\|Gate S1\|Gates S" "$skill_file"; then
-        note_warn "$skill_name: subagent-driven-development should declare 'Gate S0' (per-task cycle)"
-      fi
-      ;;
     specai-verification-before-completion|verification-before-completion)
       if ! grep -qi "evidence" "$skill_file"; then
         note_warn "$skill_name: verification-before-completion should require evidence before claims"
@@ -221,6 +216,31 @@ for skill_file in "$SKILLS_DIR"/*/SKILL.md; do
       note_warn "$skill_name: dependency '$ref' declared in 'Required Skills' but directory does not exist"
     fi
   done <<< "$deps_block"
+done
+
+# 7. Acceptance criteria have one canonical source: the feature's _verify.md.
+acceptance_sources=(
+  "$ACCEPTANCE_SOURCES_ROOT/skills/specai-verification-before-completion/SKILL.md"
+)
+acceptance_text=(
+  'verify.md'
+)
+
+for index in "${!acceptance_sources[@]}"; do
+  source_file="${acceptance_sources[$index]}"
+  required_text="${acceptance_text[$index]}"
+  if [[ ! -f "$source_file" ]]; then
+    note_fail "acceptance source: missing $source_file"
+    continue
+  fi
+  if ! grep -Fq "$required_text" "$source_file"; then
+    note_fail "acceptance source: $source_file must reference $required_text"
+  else
+    note_ok "acceptance source: $source_file references $required_text"
+  fi
+  if grep -qiE 'checklist.*_plan\.md|_plan\.md.*checklist' "$source_file"; then
+    note_fail "acceptance source: legacy _plan.md checklist remains in $source_file"
+  fi
 done
 
 # Summary

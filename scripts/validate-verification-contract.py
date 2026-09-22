@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -12,7 +13,8 @@ from pathlib import Path
 CRITERION_HEADER = re.compile(r"^### (C\d+)\b.*$", re.MULTILINE)
 TASK_HEADER = re.compile(r"^#{2,3} (?:Task\s+|T)?\d+\b.*$", re.MULTILINE)
 FIELD = re.compile(r"^\s*-?\s*\*\*(Goal ID|Goal|Goal completion invariant|Status|Requirement|Criterion type|Invariant|Verification seam|Given|When|Then|Tasks|Verification command|Expected|Evidence|Verifier verdict|Last verified HEAD|Open failures|Corrective loop):\*\*\s*(.+)$", re.MULTILINE)
-DIRECT_TASK_FIELD = re.compile(r"^[ \t]*\*\*(Criteria):\*\*[ \t]*(.*)$", re.MULTILINE)
+EVIDENCE_FIELD = re.compile(r"(?:^|;)\s*(HEAD|kind|basis|command|test|seam|result|observed)\s*=\s*([^;]+)", re.IGNORECASE)
+DIRECT_TASK_FIELD = re.compile(r"^[ \t]*\*\*(Criteria|Status):\*\*[ \t]*(.*)$", re.MULTILINE)
 
 CRITERION_FIELDS = (
     "Requirement",
@@ -23,14 +25,21 @@ CRITERION_FIELDS = (
     "When",
     "Then",
     "Tasks",
-    "Verification command",
-    "Expected",
     "Evidence",
     "Status",
+)
+OPTIONAL_CRITERION_FIELDS = ("Verification command", "Expected")
+COMPACT_CRITERION_FIELDS = (
+    "Criterion type", "Verification seam", "Given", "When", "Then",
+    "Verification command", "Evidence", "Status",
 )
 VALID_CRITERION_STATUS = {"PENDING", "PASS", "FAIL", "UNVERIFIED"}
 VALID_GOAL_STATUS = {"OPEN", "VERIFYING", "BLOCKED", "PASS"}
 VALID_CRITERION_TYPES = {"BEHAVIOR", "ARCHITECTURE", "INTEGRATION", "VISUAL", "MECHANICAL", "NONFUNCTIONAL", "SECURITY", "DOCUMENTATION"}
+BEHAVIORAL_CRITERION_TYPES = {"BEHAVIOR", "INTEGRATION", "VISUAL"}
+VALID_EVIDENCE_KINDS = {"STATIC", "TEST", "INTEGRATION", "RUNTIME", "RUNTIME_UNVERIFIED"}
+VALID_BEHAVIOR_KINDS = {"TEST", "INTEGRATION", "RUNTIME"}
+REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def error(path: Path, message: str) -> str:
@@ -46,6 +55,95 @@ def field_occurrences(text: str) -> dict[str, list[str]]:
     for name, value in FIELD.findall(text):
         values.setdefault(name, []).append(value)
     return values
+
+
+def evidence_values(text: str) -> dict[str, list[str]]:
+    values: dict[str, list[str]] = {}
+    for name, value in EVIDENCE_FIELD.findall(text):
+        values.setdefault(name.lower(), []).append(value.strip().strip("`"))
+    return values
+
+
+def current_head() -> str | None:
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "rev-parse", "--verify", "HEAD^{commit}"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    head = result.stdout.strip().lower()
+    return head if re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", head) else None
+
+
+def validate_pass_evidence(
+    path: Path,
+    criterion_id: str,
+    criterion_type: str,
+    values: dict[str, str],
+    current: str | None,
+) -> list[str]:
+    errors: list[str] = []
+    evidence = evidence_values(values.get("Evidence", ""))
+
+    def one(name: str) -> str:
+        entries = evidence.get(name, [])
+        if len(entries) != 1:
+            errors.append(error(path, f"{criterion_id}: PASS evidence must contain exactly one {name}= field"))
+            return ""
+        return entries[0]
+
+    head = one("head").lower()
+    kind = one("kind").upper()
+    command = one("command")
+    result = one("result").upper()
+    observed = one("observed")
+
+    if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", head):
+        errors.append(error(path, f"{criterion_id}: PASS evidence HEAD must be a full commit hash"))
+    elif current is None:
+        errors.append(error(path, f"{criterion_id}: current HEAD could not be resolved; PASS evidence is unverifiable"))
+    elif head != current:
+        errors.append(error(path, f"{criterion_id}: PASS evidence HEAD does not match current HEAD {current}"))
+
+    if kind not in VALID_EVIDENCE_KINDS:
+        errors.append(error(path, f"{criterion_id}: evidence kind must be one of {', '.join(sorted(VALID_EVIDENCE_KINDS))}"))
+    elif kind == "RUNTIME_UNVERIFIED":
+        errors.append(error(path, f"{criterion_id}: RUNTIME_UNVERIFIED evidence cannot support PASS"))
+
+    expected_command = values.get("Verification command", "").strip().strip("`")
+    if not command or command != expected_command:
+        errors.append(error(path, f"{criterion_id}: PASS evidence command must match Verification command"))
+    if result != "PASS":
+        errors.append(error(path, f"{criterion_id}: PASS evidence result must be PASS"))
+    if observed.lower() in {"", "pass", "ok", "none", "n/a", "pending", "true"}:
+        errors.append(error(path, f"{criterion_id}: PASS evidence must record a concrete observable result"))
+
+    if criterion_type in BEHAVIORAL_CRITERION_TYPES:
+        basis = one("basis").lower()
+        seam = one("seam")
+        seam_contract = values.get("Verification seam", "").casefold()
+        if basis != "behavioral":
+            errors.append(error(path, f"{criterion_id}: behavioral PASS rejects tautological, isolated, static, and coverage-only evidence"))
+        if kind not in VALID_BEHAVIOR_KINDS:
+            errors.append(error(path, f"{criterion_id}: behavioral PASS requires TEST, INTEGRATION, or RUNTIME evidence"))
+        test_entries = evidence.get("test", [])
+        if len(test_entries) > 1:
+            errors.append(error(path, f"{criterion_id}: behavioral PASS must identify at most one test"))
+        if kind in {"TEST", "INTEGRATION"} and len(test_entries) != 1:
+            errors.append(error(path, f"{criterion_id}: TEST or INTEGRATION evidence must identify one test"))
+        if test_entries:
+            test_path = test_entries[0].split("::", 1)[0]
+            if not test_path or not (REPO_ROOT / test_path).is_file():
+                errors.append(error(path, f"{criterion_id}: behavioral PASS test file must exist in the repository"))
+            elif test_path not in command:
+                errors.append(error(path, f"{criterion_id}: behavioral PASS command must execute its identified test"))
+        if not seam or seam.casefold() not in seam_contract:
+            errors.append(error(path, f"{criterion_id}: behavioral PASS seam must match a declared Verification seam"))
+
+    return errors
 
 
 def top_level_section(text: str, title: str) -> str:
@@ -68,11 +166,12 @@ def criterion_blocks(text: str) -> list[tuple[str, str]]:
     ]
 
 
-def validate_tasks(path: Path) -> tuple[list[str], set[str], dict[str, set[str]]]:
+def validate_tasks(path: Path) -> tuple[list[str], set[str], dict[str, set[str]], dict[str, str]]:
     text = path.read_text(encoding="utf-8")
     errors: list[str] = []
     task_ids: set[str] = set()
     task_criteria: dict[str, set[str]] = {}
+    task_statuses: dict[str, str] = {}
     for index, header in enumerate(TASK_HEADER.finditer(text), start=1):
         task_id_match = re.search(r"\b(T\d+)\b", header.group(0))
         task_id = task_id_match.group(1) if task_id_match else f"T{index}"
@@ -83,25 +182,36 @@ def validate_tasks(path: Path) -> tuple[list[str], set[str], dict[str, set[str]]
         first_heading = re.search(r"^#{1,6} .*$", block, re.MULTILINE)
         metadata = block[: first_heading.start()] if first_heading else block
         matches = list(DIRECT_TASK_FIELD.finditer(metadata))
-        criteria = set(re.findall(r"\bC\d+\b", matches[0].group(2))) if len(matches) == 1 else set()
+        criteria_fields = [match.group(2) for match in matches if match.group(1) == "Criteria"]
+        criteria = set(re.findall(r"\bC\d+\b", criteria_fields[0])) if len(criteria_fields) == 1 else set()
         if not criteria:
             errors.append(error(path, f"{task_id}: missing exact Criteria field mapping"))
         task_criteria[task_id] = criteria
+        statuses = [match.group(2).strip().lower() for match in matches if match.group(1) == "Status"]
+        task_statuses[task_id] = statuses[0] if len(statuses) == 1 else ""
     if not task_ids:
         errors.append(error(path, "no numbered task entries found"))
-    return errors, task_ids, task_criteria
+    return errors, task_ids, task_criteria, task_statuses
 
 
 def validate(path: Path, tasks_path: Path | None) -> list[str]:
     text = path.read_text(encoding="utf-8")
     errors: list[str] = []
+    head = current_head()
     acceptance_match = re.search(r"^## Acceptance Criteria\s*$", text, re.MULTILINE)
     fields = field_values(text[:acceptance_match.start()] if acceptance_match else text)
     state_fields = field_values(top_level_section(text, "Verification State"))
+    header = text[:acceptance_match.start()] if acceptance_match else text
+    compact = bool(re.search(r"(?m)^\*\*Feature ID:\*\*\s*`[^`]+`\s*$", header)) and not any(
+        name in fields for name in ("Goal ID", "Goal", "Goal completion invariant")
+    )
 
-    for required in ("Goal ID", "Goal", "Goal completion invariant"):
-        if required not in fields:
-            errors.append(error(path, f"missing **{required}:**"))
+    if not compact:
+        for required in ("Goal ID", "Goal", "Goal completion invariant"):
+            if required not in fields:
+                errors.append(error(path, f"missing **{required}:**"))
+    elif tasks_path is None:
+        errors.append(error(path, "compact verification requires --tasks to derive criterion coverage"))
 
     invariant = fields.get("Goal completion invariant", "")
     if invariant and not all(token in invariant for token in ("GOAL_COMPLETE", "iff", "criterion", "task", "evidence")):
@@ -124,36 +234,55 @@ def validate(path: Path, tasks_path: Path | None) -> list[str]:
         criterion_ids.add(criterion_id)
         occurrences = field_occurrences(block)
         values = {name: entries[-1].strip() for name, entries in occurrences.items()}
-        for required in CRITERION_FIELDS:
+        required_fields = COMPACT_CRITERION_FIELDS if compact else CRITERION_FIELDS
+        for required in required_fields:
             if required not in values or len(occurrences.get(required, [])) != 1:
                 errors.append(error(path, f"{criterion_id}: missing **{required}:**"))
+        optional_fields = ("Requirement", "Invariant", "Tasks", "Expected") if compact else OPTIONAL_CRITERION_FIELDS
+        for optional in optional_fields:
+            if len(occurrences.get(optional, [])) > 1:
+                errors.append(error(path, f"{criterion_id}: duplicate **{optional}:**"))
 
         criterion_type = values.get("Criterion type", "").strip("`").upper()
         if criterion_type and criterion_type not in VALID_CRITERION_TYPES:
             errors.append(error(path, f"{criterion_id}: Criterion type must be one of {', '.join(sorted(VALID_CRITERION_TYPES))}"))
 
         tasks = set(re.findall(r"\bT\d+\b", values.get("Tasks", "")))
-        if not tasks:
+        if not compact and not tasks:
             errors.append(error(path, f"{criterion_id}: Tasks must name at least one task ID"))
         criterion_tasks[criterion_id] = tasks
 
         command = values.get("Verification command", "")
         if command and "`" not in command:
             errors.append(error(path, f"{criterion_id}: Verification command must be exact and backticked"))
+        expected = values.get("Expected", "")
+        if "Expected" in occurrences and not expected.strip():
+            errors.append(error(path, f"{criterion_id}: Expected must not be empty"))
 
         status = values.get("Status", "").strip("`").upper()
         if status and status not in VALID_CRITERION_STATUS:
             errors.append(error(path, f"{criterion_id}: Status must be PENDING, PASS, FAIL, or UNVERIFIED"))
         criterion_statuses[criterion_id] = status
+        if status == "PASS" and (compact or criterion_type in BEHAVIORAL_CRITERION_TYPES or goal_status == "PASS"):
+            errors.extend(
+                validate_pass_evidence(
+                    path,
+                    criterion_id,
+                    criterion_type,
+                    values,
+                    head,
+                )
+            )
 
-    coverage = top_level_section(text, "Coverage Matrix")
-    if not coverage:
-        errors.append(error(path, "missing ## Coverage Matrix"))
-    else:
-        for criterion_id in criterion_ids:
-            row = re.compile(rf"^\s*\|\s*`?{re.escape(criterion_id)}`?\s*\|", re.MULTILINE)
-            if not row.search(coverage):
-                errors.append(error(path, f"Coverage Matrix does not include {criterion_id}"))
+    if not compact:
+        coverage = top_level_section(text, "Coverage Matrix")
+        if not coverage:
+            errors.append(error(path, "missing ## Coverage Matrix"))
+        else:
+            for criterion_id in criterion_ids:
+                row = re.compile(rf"^\s*\|\s*`?{re.escape(criterion_id)}`?\s*\|", re.MULTILINE)
+                if not row.search(coverage):
+                    errors.append(error(path, f"Coverage Matrix does not include {criterion_id}"))
 
     for required in ("Verifier verdict", "Last verified HEAD", "Open failures", "Corrective loop"):
         if required not in state_fields:
@@ -174,20 +303,38 @@ def validate(path: Path, tasks_path: Path | None) -> list[str]:
             errors.append(error(path, "Status PASS requires Corrective loop: none"))
         if state_fields.get("Last verified HEAD", "").strip().upper() in {"PENDING", "`PENDING`", "NONE", "`NONE`"}:
             errors.append(error(path, "Status PASS requires a concrete Last verified HEAD"))
+        last_head = state_fields.get("Last verified HEAD", "").strip().strip("`").lower()
+        if head is None:
+            errors.append(error(path, "Status PASS requires a resolvable current HEAD"))
+        elif last_head != head:
+            errors.append(error(path, f"Status PASS requires Last verified HEAD to match current HEAD {head}"))
 
     if tasks_path:
-        task_errors, task_ids, task_criteria = validate_tasks(tasks_path)
+        task_errors, task_ids, task_criteria, task_statuses = validate_tasks(tasks_path)
         errors.extend(task_errors)
-        for criterion_id, mapped_tasks in criterion_tasks.items():
-            missing = mapped_tasks - task_ids
-            if missing:
-                errors.append(error(path, f"{criterion_id}: unknown task IDs: {', '.join(sorted(missing))}"))
+        if compact:
+            criterion_tasks = {
+                criterion_id: {task_id for task_id, mapped in task_criteria.items() if criterion_id in mapped}
+                for criterion_id in criterion_ids
+            }
+            for criterion_id, mapped_tasks in criterion_tasks.items():
+                if not mapped_tasks:
+                    errors.append(error(path, f"{criterion_id}: no task covers this criterion"))
+            if goal_status == "PASS":
+                for task_id, status in task_statuses.items():
+                    if status != "completed":
+                        errors.append(error(tasks_path, f"{task_id}: goal PASS requires completed task status"))
+        else:
+            for criterion_id, mapped_tasks in criterion_tasks.items():
+                missing = mapped_tasks - task_ids
+                if missing:
+                    errors.append(error(path, f"{criterion_id}: unknown task IDs: {', '.join(sorted(missing))}"))
         for task_id, mapped_criteria in task_criteria.items():
             unknown = mapped_criteria - criterion_ids
             if unknown:
                 errors.append(error(tasks_path, f"{task_id}: unknown criterion IDs: {', '.join(sorted(unknown))}"))
             for criterion_id in mapped_criteria:
-                if task_id not in criterion_tasks.get(criterion_id, set()):
+                if not compact and task_id not in criterion_tasks.get(criterion_id, set()):
                     errors.append(error(tasks_path, f"{task_id}: {criterion_id} does not list this task in the verification contract"))
         mapped_task_ids = set().union(*criterion_tasks.values()) if criterion_tasks else set()
         for task_id in task_ids - mapped_task_ids:

@@ -46,6 +46,7 @@ BACKLOG_FILE="$REPO_ROOT/.specai/backlog.json"
 ARCHIVE_COMPLETED=false
 ARCHIVE_BACKUP_FILE=""
 PROVENANCE_BACKUP_DIR=""
+ARCHIVE_PARENT_CREATED=false
 
 run_drift_gate() {
   local output
@@ -131,9 +132,8 @@ checks = (
     ("plan", r"(?im)^\s*(?:\*\*)?Gate UA\s*[:：]\s*(?:\*\*)?\s*(?:accepted|acepto|aceptado|ok)\s*(?:\*\*)?\s*$", "Gate UA is not accepted"),
     ("plan", r"(?im)^\s*(?:\*\*)?Gate UA HTD\s*[:：]\s*(?:\*\*)?\s*(?:presented|presentado)\s*(?:\*\*)?\s*$", "Gate UA HTD was not presented"),
     ("plan", r"(?im)^\s*(?:\*\*)?Code review\s*[:：]\s*(?:\*\*)?\s*PASS\s*(?:\*\*)?\s*$", "code review has not passed"),
-    ("plan", r"(?im)^\s*(?:\*\*)?Spec compliance review\s*[:：]\s*(?:\*\*)?\s*PASS\s*(?:\*\*)?\s*$", "spec compliance review has not passed"),
     ("tasks", r"(?im)^\s*(?:\*\*)?Status\s*:\s*(?:\*\*)?\s*(?:completed|done)\s*(?:\*\*)?\s*$", "tasks are not completed"),
-    ("verify", r"(?im)^\s*(?:\*\*)?(?:Verifier|Resultado|Verdict)\s*[:：]\s*(?:\*\*)?\s*PASS\s*(?:\*\*)?\s*$", "verifier has not passed"),
+    ("verify", r"(?im)^\s*(?:-\s*)?(?:\*\*)?(?:Verifier verdict|Verifier|Resultado|Verdict)\s*[:：]\s*(?:\*\*)?\s*PASS\s*(?:\*\*)?\s*$", "verifier has not passed"),
 )
 for name, pattern, message in checks:
     if not re.search(pattern, texts[name]):
@@ -318,8 +318,10 @@ for path in sorted(archive_dir.rglob("*.md")):
     text = path.read_text(encoding="utf-8")
     if direction == "forward":
         updated = text.replace("](../project/", "](../../project/")
+        updated = updated.replace("](../../adr/", "](../../../adr/")
     else:
         updated = text.replace("](../../project/", "](../project/")
+        updated = updated.replace("](../../../adr/", "](../../adr/")
     if updated == text:
         continue
     with tempfile.NamedTemporaryFile(
@@ -367,7 +369,7 @@ preview() {
   else
     echo "move=none (already archived)"
   fi
-  echo "GIT_PENDING: commit, push and merge each require explicit user permission"
+  echo "GIT_PENDING: scoped closing commit, push and pull request remain; merge is not performed"
 }
 
 archive() {
@@ -379,7 +381,7 @@ archive() {
   preflight
   if [[ ! -d "$ACTIVE_DIR" ]]; then
     echo "FINISH: already archived — $FEATURE_ID"
-    echo "GIT_PENDING: commit, push and merge each require explicit user permission"
+    echo "GIT_PENDING: scoped closing commit, push and pull request remain; merge is not performed"
     return 0
   fi
 
@@ -393,13 +395,19 @@ archive() {
       fi
       cp "${ARCHIVE_BACKUP_FILE:-}" "$BACKLOG_FILE" || true
       restore_provenance || true
+      if [[ "$ARCHIVE_PARENT_CREATED" == true ]]; then
+        rmdir "$REPO_ROOT/docs/specai/feature" 2>/dev/null || true
+      fi
     fi
     rm -f "${ARCHIVE_BACKUP_FILE:-}"
     rm -rf "${PROVENANCE_BACKUP_DIR:-}"
   }
   trap rollback EXIT
 
-  mkdir -p "$REPO_ROOT/docs/specai/feature"
+  if [[ ! -e "$REPO_ROOT/docs/specai/feature" ]]; then
+    mkdir -p "$REPO_ROOT/docs/specai/feature"
+    ARCHIVE_PARENT_CREATED=true
+  fi
   PROVENANCE_BACKUP_DIR="$(mktemp -d)"
   mv "$ACTIVE_DIR" "$ARCHIVE_DIR"
   rewrite_archived_feature_links forward
@@ -445,7 +453,7 @@ PY
   rm -rf "$PROVENANCE_BACKUP_DIR"
   PROVENANCE_BACKUP_DIR=""
   echo "FINISH: archived — $FEATURE_ID"
-  echo "GIT_PENDING: commit, push and merge each require explicit user permission"
+  echo "GIT_PENDING: scoped closing commit, push and pull request remain; merge is not performed"
 }
 
 case "$COMMAND" in

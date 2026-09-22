@@ -56,34 +56,6 @@ except:
   fi
 }
 
-# Read model from config (with hierarchical inheritance)
-read_model() {
-  local agent="$1"
-  local default="$2"
-  local config_file
-  config_file=$(get_config_file)
-  
-  # 1. Try active harness-specific config file first
-  local val
-  val=$(read_json_val "$config_file" "agentModels.${agent}" "__NOT_FOUND__")
-  if [[ "$val" != "__NOT_FOUND__" ]]; then
-    echo "$val"
-    return
-  fi
-  
-  # 2. Try global config file
-  if [[ "$config_file" != "$GLOBAL_CONFIG_FILE" ]]; then
-    val=$(read_json_val "$GLOBAL_CONFIG_FILE" "agentModels.${agent}" "__NOT_FOUND__")
-    if [[ "$val" != "__NOT_FOUND__" ]]; then
-      echo "$val"
-      return
-    fi
-  fi
-  
-  # 3. Fallback to default
-  echo "$default"
-}
-
 # Read language from config
 read_language() {
   local config_file
