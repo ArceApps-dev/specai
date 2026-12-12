@@ -1,7 +1,7 @@
 {
   "name": "specai",
   "version": "1.0.3",
-  "description": "SpecAI workflow: planning, TDD, debugging, and delivery workflows for coding agents.",
+  "description": "SpecAI: a project-agnostic SDD workflow for planning, implementation, verification, and delivery.",
   "author": {
     "name": "ArceApps",
     "url": "https://github.com/ArceApps"
@@ -11,7 +11,6 @@
   "license": "MIT",
   "keywords": [
     "brainstorming",
-    "subagent-driven-development",
     "specai",
     "planning",
     "tdd",
@@ -24,10 +23,14 @@
   "interface": {
     "displayName": "specai",
     "shortDescription": "Planning, TDD, debugging, and delivery workflows for coding agents",
-    "longDescription": "specai guides agent work through Socratic definition, grill-me and write-prd design steps, implementation planning, test-driven development, systematic debugging, parallel execution, code review, and finish-the-branch workflows.",
+    "longDescription": "specai guides work through grounded definition, concise specifications, implementation, test-driven development, debugging, review, verification, manual acceptance, and delivery.",
     "developerName": "ArceApps",
     "category": "Coding",
-    "capabilities": ["Interactive", "Read", "Write"],
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
     "defaultPrompt": [
       "I've got an idea for something I'd like to build.",
       "Let's add a feature to this project."

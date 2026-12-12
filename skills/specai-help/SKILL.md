@@ -18,8 +18,7 @@ Give a short explanation, not a fixed long script.
   approval; the user approves the proposal once and chooses implement/backlog.
 - `/specai-verify`, `/specai-iterate`, and `/specai-finish` handle verification,
   corrective work, and accepted-feature delivery.
-- `/specai-backlog`, `/specai-status`, `/specai-init`, and `/specai-config`
-  manage saved proposals, progress, initialization, and general settings.
+- `/specai-backlog`, `/specai-status`, and `/specai-init` manage saved proposals, progress, and optional project-doc initialization.
 
 Each feature has six concise living documents: `prd`, `spec`, `designs`,
 `plan`, `tasks`, and `verify`. Project-wide functional documentation lives in

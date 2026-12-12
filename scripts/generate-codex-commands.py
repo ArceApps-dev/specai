@@ -21,7 +21,6 @@ APPROVED_COMMAND_IDS = frozenset(
         "specai-backlog",
         "specai-init",
         "specai-finish",
-        "specai-config",
         "specai-write-propose",
     }
 )

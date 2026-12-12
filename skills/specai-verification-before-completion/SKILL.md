@@ -15,13 +15,13 @@ commits are complete. The gate has one verdict and includes:
 1. Run `bash scripts/specai-drift.sh check <Feature-ID>`; stop on `SPEC_DRIFT`.
 2. Review the final change against the approved spec and task scopes.
 3. Build/compile the project.
-4. Run the complete relevant test suite.
+4. Run the complete relevant test suite (`run-all.sh`, `specai-evals.sh`, etc.) **once**.
 5. Verify every acceptance criterion in `verify.md` against the current HEAD,
    recording exact commands and observable results.
 
-Do not repeat the broad gate for each task. If a task changes DI/composition or
-wiring, it alone gets the focused real integration check; that does not replace
-the global gate.
+Do not run the full suite or broad gate on intermediate task commits. If a task
+changes DI/composition or wiring, it alone gets the focused real integration
+check; that does not replace the single global gate.
 
 ## Corrective batches
 

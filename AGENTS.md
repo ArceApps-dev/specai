@@ -11,3 +11,8 @@ repository conventions, not the feature workflow.
   project configuration explicitly selects another language.
 - SpecAI does not define persistent agent roles or per-role model settings;
   platform-native generic workers may be used when available.
+
+
+## Agent/model boundary
+
+Do not introduce agent/model infrastructure into SpecAI. Native workers are an optional platform execution detail only. Do not add named roles, worker profiles, model/provider defaults, routing tables, rosters, lifecycle scripts, or task metadata such as `Parallelizable`. Any bounded worker usage must be expressed as a plain instruction at execution time.

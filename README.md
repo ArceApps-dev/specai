@@ -2,9 +2,11 @@
 
 > **Languages:** [English](README.md) | [Español](README.es.md)
 
-SpecAI is a lightweight, skill-based workflow for clarifying, planning,
-implementing, and verifying software changes. It keeps six concise feature
-documents alive during the work and uses each coding platform's native tools.
+SpecAI is a lightweight, project-agnostic, skill-based SDD workflow for clarifying,
+planning, implementing, and verifying software changes. It keeps six concise
+feature documents alive during the work and uses each coding platform's native
+tools. Project-specific rules stay in the consuming repository; SpecAI does not
+carry product, branding, domain, deployment, or content-workflow knowledge.
 
 ## The normal flow
 
@@ -18,9 +20,9 @@ documents alive during the work and uses each coding platform's native tools.
    the choice to implement or save it to backlog.
 4. For implementation, work on an isolated feature branch/worktree. Implement
    each task with useful TDD, update the living task documents, and make one
-   scoped commit containing that task and its documentation. Independent tasks
-   may use up to three native generic workers in parallel; do not install
-   persistent SpecAI agent roles.
+   scoped commit containing that task and its documentation. Work directly by
+   default; if the platform offers native workers, they may be used only as a
+   task-local execution detail for genuinely independent bounded work.
 5. After all tasks, run one global build, review, and acceptance-verification
    gate. If it fails, preserve the criteria, fix the issue, and rerun the gate
    after the corrective batch.
@@ -54,10 +56,10 @@ The plugin projects the canonical skills and uses Antigravity's native tools.
 
 ### Other supported platforms
 
-Use the platform's native SpecAI plugin or skill integration. Generic native
-workers are optional and used only when parallel tasks are genuinely
-independent. SpecAI does not install named agent profiles or assign models by
-role.
+Use the platform's native SpecAI plugin or skill integration. SpecAI defines no
+agent roles, worker profiles, provider/model defaults, routing tables, or worker
+lifecycle. Any native worker usage is an execution-time choice of the platform
+or user, with task-specific instructions only.
 
 ## Commands
 
@@ -71,8 +73,7 @@ role.
 | `/specai-iterate` | Record user feedback and add corrective work |
 | `/specai-finish` | Close an accepted feature and open a PR |
 | `/specai-backlog` | Select a proposal saved for later |
-| `/specai-init` | Initialize general settings and project-doc folders |
-| `/specai-config` | View or update general settings |
+| `/specai-init` | Ensure `docs/specai/project/` exists and optionally check one scoped unit |
 | `/specai-help` | Show the concise command guide |
 
 Other focused commands are listed in `commands/` and the help skill.

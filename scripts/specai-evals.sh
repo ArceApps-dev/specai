@@ -158,20 +158,6 @@ for skill_dir in "$SKILLS_DIR"/*/; do
         note_warn "$skill_name: grill-me must enforce one question per response"
       fi
       ;;
-    specai-agent-clarification)
-      if ! grep -q "Required Skills" "$skill_file" || ! grep -q "specai-bootstrap" "$skill_file"; then
-        note_warn "$skill_name: clarification must declare specai-bootstrap as a dependency"
-      fi
-      if ! grep -q "Bootstrap gate" "$skill_file" || ! grep -q "Specification gate" "$skill_file"; then
-        note_warn "$skill_name: clarification must enforce bootstrap and specification gates"
-      fi
-      if grep -q "Escribe tu propia respuesta" "$skill_file"; then
-        note_warn "$skill_name: hardcoded Spanish custom-response text remains"
-      fi
-      if grep -qi "trigger.*\/specai-plan" "$skill_file"; then
-        note_warn "$skill_name: clarification must hand off to the controller instead of triggering commands"
-      fi
-      ;;
     specai-writing-plans)
       if ! grep -q "^## Absolute Gates\|^Gate P" "$skill_file"; then
         note_warn "$skill_name: writing-plans should declare '## Absolute Gates'"
@@ -204,7 +190,7 @@ for skill_file in "$SKILLS_DIR"/*/SKILL.md; do
   skill_name="$(basename "$(dirname "$skill_file")")"
   # Extract content of sections titled "Required Skills" or "Required Sub-Skills"
   deps_block=$(awk '
-    /^##[[:space:]]+(Required Skills|Required Sub-Skills|Required Subagent|Dependencies|Subagent Roles)/ {flag=1; next}
+    /^##[[:space:]]+(Required Skills|Required Sub-Skills|Dependencies)/ {flag=1; next}
     /^##[[:space:]]/ {flag=0}
     flag {print}
   ' "$skill_file")

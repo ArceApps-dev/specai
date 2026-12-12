@@ -4,42 +4,58 @@ description: Use to execute an approved, written implementation plan.
 command: false
 metadata:
   author: ArceApps SpecAI
-  version: "1.0"
+  version: "2.0"
 ---
 
 # Executing plans
 
-Execute only after the PRD is approved, the user chose implementation, and all six concise feature documents exist: prd.md, spec.md, designs.md, plan.md, tasks.md, and verify.md. Critically read the plan and task instructions. Resolve unclear or blocked work with the controller; do not guess.
+Execute only after the PRD is approved, the user chose implementation, and all
+six concise feature documents exist. Critically read the plan and task
+instructions. Resolve unclear or blocked work; do not guess.
 
 ## Branch and recovery
 
-Keep PRD, document, and backlog work branchless. After the implementation choice, create/use feature/<reponame>_<feature-slug> from current HEAD; never implement on a protected branch. Backlog choice exits without a branch or Git operation.
+Keep PRD, document, and backlog work branchless. After the implementation
+choice, create/use the feature branch from current HEAD; never implement on a
+protected branch. Backlog choice exits without a branch or Git operation.
 
 At session start, recover task status from `tasks.md` and material decisions or
-blockers from `plan.md`. Historical TASK_STARTED entries may help but are not
-required for new features. Unknown IDs, divergent state, or unmet dependencies
+blockers from `plan.md`. Unknown IDs, divergent state, or unmet dependencies
 block execution.
 
 ## Task cycle
 
-For behavior changes, use TDD: first add a focused test that demonstrates the requested behavior, then implement and verify it. Do not create artificial tests for documentation, formatting, or mechanical edits.
+For behavior changes, follow TDD: add a focused test proving the requested
+behavior, implement it, and run **only** that task's focused test/check before
+committing. Do not add artificial tests for documentation, formatting, or
+mechanical edits (use a direct check). Never run the full test suite
+(`run-all.sh`, `specai-evals.sh`, etc.) on intermediate task commits.
 
-Keep each task in progress through its focused checks. After those checks, have
-specai-documentation update task status and any material plan event; then make
-the scoped task commit including its documentation, following configured
-commitMode. If commit fails, leave the task incomplete. Documentation for task
-N may overlap an eligible implementation of N+1 only when files and shared
-resources are disjoint; serialize commits and documentation handoffs so each
-commit contains the matching docs.
+Keep each task `in_progress` through its focused check. Update task status and
+any material plan event, then make the scoped task commit including its
+documentation. If commit fails, leave the task incomplete.
 
-## Scheduling
+## Native workers are optional
 
-Use dependencies to determine readiness. Parallelize at most three tasks, and only when each task explicitly says Parallelizable: Yes, its dependencies are complete, workspaces/files/shared resources are disjoint, and no task requires solo execution. Missing or conflicting scheduling metadata means sequential work. For Codex-specific delegation, consult `specai-bootstrap/references/codex-tools.md`.
+Work directly by default. During implementation, documentation, research, or
+command execution, the current platform may use its own native worker mechanism
+for a bounded independent piece of work. This is an execution convenience, not
+part of the SpecAI data model.
 
-Each handoff carries exact task ID, workspace, shared resources, wave, dependencies, file scope, and expected evidence.
+Do not define persistent roles, agent names, model/provider defaults, profiles,
+routing tables, worker rosters, lifecycle scripts, or `Parallelizable`
+metadata. Do not select any named model/provider on SpecAI's behalf. Give any native worker only the task-specific scope and
+expected evidence. If files or state overlap, execute sequentially.
 
 ## One global completion gate
 
-After all tasks and corrective tasks are complete, run the full build/test, one review of the complete change against the feature and project specs, approved design, scope, security, regressions, and test quality, then the verifier against verify.md. This is the single global build/review/verification gate; do not add a separate spec-compliance review. A failed, partial, or unverified criterion becomes concrete corrective work; do not claim completion.
+After all tasks and corrective tasks are complete, run the full build and
+complete suite (`run-all.sh`, `specai-evals.sh`, etc.) **once**, one review of
+the complete change against the feature and project specs, approved design,
+scope, security, regressions, and test quality, then the verifier against
+verify.md. A failed, partial, or unverified criterion becomes concrete
+corrective work; do not claim completion.
 
-After verifier PASS, follow verify.md to present and record the manual HTD and request explicit Gate UA. The HTD is authored only in verify.md. Wait for the user's tested, explicit acceptance; only then enter specai-finishing-a-development-branch, and only for the package the user authorized.
+After verifier PASS, follow verify.md to present and record the manual HTD and
+request explicit Gate UA. Wait for the user's tested, explicit acceptance; only
+then enter `specai-finishing-a-development-branch`.

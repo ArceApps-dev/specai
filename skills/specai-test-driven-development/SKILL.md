@@ -40,8 +40,10 @@ behavior contract, silent no-ops, or results produced by a simulation that
 bypasses the real path.
 
 For documentation, configuration, and other non-behavioral changes, use the
-relevant validator or direct check; do not invent behavior tests. Run the broad
-build and suite at the single global gate, not after each task.
+relevant validator or direct check; do not invent behavior tests. During
+implementation, run **only** the task's focused test or direct check per commit;
+run the full build and complete suite (`run-all.sh`, `specai-evals.sh`, etc.)
+**once** at the single global gate, never on intermediate commits.
 
 ## Evidence
 

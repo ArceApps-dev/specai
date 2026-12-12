@@ -3,8 +3,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 PROJECT_ROOT="${SPECIAI_ROOT:-$(cd "$SCRIPT_DIR/.." && pwd -P)}"
-CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/specai"
-CONFIG_FILE="$CONFIG_DIR/config.json"
 PROJECT_SPECS_DIR="$PROJECT_ROOT/docs/specai/project"
 DRY_RUN=false
 SCOPE=""
@@ -26,29 +24,9 @@ while (($#)); do
 done
 
 if [[ "$DRY_RUN" == true ]]; then
-  printf 'Would ensure config: %s\n' "$CONFIG_FILE"
   printf 'Would ensure project docs: %s\n' "$PROJECT_SPECS_DIR"
 else
-  mkdir -p "$CONFIG_DIR" "$PROJECT_SPECS_DIR"
-  if [[ ! -e "$CONFIG_FILE" ]]; then
-    printf '{\n  "language": "auto"\n}\n' > "$CONFIG_FILE"
-    chmod 600 "$CONFIG_FILE" 2>/dev/null || true
-  fi
-  python3 - "$CONFIG_FILE" <<'PY'
-import json
-import sys
-from pathlib import Path
-
-path = Path(sys.argv[1])
-config = json.loads(path.read_text(encoding="utf-8"))
-changed = False
-for key in ("agentModels", "taskComplexity", "seniorMode"):
-    changed |= key in config
-    config.pop(key, None)
-if changed:
-    path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
-PY
-  printf 'Config ready: %s\n' "$CONFIG_FILE"
+  mkdir -p "$PROJECT_SPECS_DIR"
   printf 'Project docs ready: %s\n' "$PROJECT_SPECS_DIR"
 fi
 
@@ -64,6 +42,7 @@ if [[ -n "$SCOPE" ]]; then
     *) printf 'Scope resolves outside the repository: %s\n' "$SCOPE" >&2; exit 1 ;;
   esac
   [[ -e "$scope_path" ]] || { printf 'Scope does not exist: %s\n' "$SCOPE" >&2; exit 1; }
+
   name="$(basename "$scope_path")"
   matching_spec=""
   shopt -s nullglob
@@ -74,6 +53,7 @@ if [[ -n "$SCOPE" ]]; then
     fi
   done
   shopt -u nullglob
+
   if [[ -n "$matching_spec" ]]; then
     printf 'PROJECT_SPEC_FOUND: %s (%s)\n' "$SCOPE" "$matching_spec"
   else
@@ -82,4 +62,4 @@ if [[ -n "$SCOPE" ]]; then
   fi
 fi
 
-printf 'SpecAI uses each platform’s native generic agent dispatch; no agent roles are installed.\n'
+printf 'SpecAI initializes only project-local SDD documentation; harness configuration remains platform-native.\n'

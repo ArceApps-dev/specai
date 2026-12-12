@@ -2,7 +2,8 @@
 
 > **Idiomas:** [English](README.md) | [Español](README.es.md)
 
-SpecAI es un flujo ligero basado en skills para aclarar, planificar,
+Las reglas específicas del proyecto consumidor —producto, branding, dominio, despliegue o contenido— permanecen en ese repositorio; SpecAI no las incorpora.
+SpecAI es un flujo SDD ligero, basado en skills y agnóstico del proyecto para aclarar, planificar,
 implementar y verificar cambios de software. Mantiene seis documentos breves de
 la feature durante el trabajo y aprovecha las herramientas nativas de cada
 plataforma.
@@ -20,9 +21,9 @@ plataforma.
    elegir entre implementar o guardarla en backlog.
 4. Para implementar, trabajar en una rama/worktree aislada. Cada tarea usa TDD
    útil, actualiza los documentos vivos y termina en un commit acotado que
-   incluye esa tarea y su documentación. Las tareas independientes pueden usar
-   hasta tres agentes genéricos nativos en paralelo; SpecAI no instala roles
-   persistentes.
+   incluye esa tarea y su documentación. Por defecto se trabaja directamente;
+   si la plataforma ofrece workers nativos, pueden usarse solo como detalle de
+   ejecución para trabajo acotado y realmente independiente.
 5. Al terminar las tareas, ejecutar un único gate global de compilación,
    revisión y verificación de aceptación. Si falla, conservar los criterios,
    corregir y repetir el gate al cerrar el lote correctivo.
@@ -57,9 +58,10 @@ nativas de Antigravity.
 
 ### Otras plataformas compatibles
 
-Usa la integración nativa de plugins o skills de la plataforma. Los agentes
-genéricos nativos son opcionales y solo se usan cuando las tareas son realmente
-independientes. SpecAI no instala perfiles de agente ni asigna modelos por rol.
+Usa la integración nativa de plugins o skills de la plataforma. SpecAI no define
+roles de agente, perfiles de worker, modelos/proveedores por defecto, tablas de
+routing ni ciclos de vida de workers. Cualquier worker nativo es una decisión de
+ejecución de la plataforma o del usuario y recibe solo instrucciones de la tarea.
 
 ## Comandos
 
@@ -73,8 +75,7 @@ independientes. SpecAI no instala perfiles de agente ni asigna modelos por rol.
 | `/specai-iterate` | Registrar feedback y añadir trabajo correctivo |
 | `/specai-finish` | Cerrar una feature aceptada y crear una PR |
 | `/specai-backlog` | Elegir una propuesta guardada para más adelante |
-| `/specai-init` | Inicializar ajustes generales y documentación del proyecto |
-| `/specai-config` | Consultar o actualizar ajustes generales |
+| `/specai-init` | Asegura `docs/specai/project/` y opcionalmente comprueba una unidad acotada |
 | `/specai-help` | Mostrar una guía breve de comandos |
 
 Los demás comandos de uso específico aparecen en `commands/` y en la skill de

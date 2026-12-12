@@ -5,7 +5,6 @@ set -eo pipefail
 
 # Determine repository root directory
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PLUGIN_SKILLS_DIR="${REPO_ROOT}/.antigravity-plugin/skills"
 PLUGIN_DIR="${REPO_ROOT}/.antigravity-plugin"
 # Antigravity discovers its plugins under the same XDG-style config dir Gemini
 # CLI once used. The directory name is misleading — this is an Antigravity path.
@@ -21,7 +20,6 @@ LEGACY_CLI_DIR="${HOME}/.gemini/antigravity-cli/skills"
 HERMES_SKILLS_DIR="${HERMES_HOME:-${HOME}/.hermes}/skills"
 REPO_SKILLS_DIR="${REPO_ROOT}/skills"
 CODEX_CONFIG_DIR="${HOME}/.codex"
-CODEX_CONFIG_FILE="${CODEX_CONFIG_DIR}/config.toml"
 UNIVERSAL_SKILLS_DIR="${HOME}/.agents/skills"
 
 # UI Colors
@@ -163,19 +161,47 @@ uninstall_opencode() {
     echo "OpenCode has no SpecAI-specific agent configuration to remove."
 }
 
-cmd_config() {
-    local config_file="${XDG_CONFIG_HOME:-$HOME/.config}/specai/config.json"
-    if [[ -f "$config_file" ]]; then
-        printf 'General SpecAI settings: %s\n' "$config_file"
-        cat "$config_file"
-    else
-        printf 'No settings yet. Run: bash scripts/specai-init.sh\n'
-    fi
-}
-
 # Update detected plugin and skill integrations.
 update_all() {
     cmd_update "$@"
+}
+
+# Shared mechanics for per-skill symlink integrations. Callers retain their
+# own target paths, validation, and user-facing messages.
+link_skill_symlinks() {
+    local target_dir="$1"
+    SKILL_LINK_COUNT=0
+
+    shopt -s nullglob
+    for skill_dir in "${REPO_SKILLS_DIR}"/*/; do
+        local name
+        name="$(basename "${skill_dir}")"
+        if [ ! -f "${skill_dir}SKILL.md" ]; then
+            continue
+        fi
+        local target="${target_dir}/${name}"
+        if [ -L "${target}" ] || [ -e "${target}" ]; then
+            rm -rf "${target}"
+        fi
+        ln -s "${skill_dir%/}" "${target}"
+        SKILL_LINK_COUNT=$((SKILL_LINK_COUNT + 1))
+    done
+    shopt -u nullglob
+}
+
+unlink_skill_symlinks() {
+    local target_dir="$1"
+    SKILL_REMOVE_COUNT=0
+
+    shopt -s nullglob
+    for link in "${target_dir}"/specai-*; do
+        if [ -L "${link}" ]; then
+            rm -f "${link}"
+            echo -e "  ${RED}✗${NC} Removido: $(basename "${link}")"
+            SKILL_REMOVE_COUNT=$((SKILL_REMOVE_COUNT + 1))
+        fi
+    done
+    shopt -u nullglob
 }
 
 # Install specai skills into Hermes's $HERMES_HOME/skills/ as per-skill symlinks.
@@ -198,33 +224,10 @@ install_hermes() {
 
     mkdir -p "${HERMES_SKILLS_DIR}"
 
-    local linked=0
-    local skipped=0
-    # Bash nullglob: a missing/empty glob yields no matches (so the loop
-    # body doesn't run a single time with the literal pattern).
-    shopt -s nullglob
-    for skill_dir in "${REPO_SKILLS_DIR}"/*/; do
-        local name
-        name="$(basename "${skill_dir}")"
-        # Only link skills that ship a SKILL.md (skip docs/, references/, etc.
-        # that may also live under skills/ as supporting subdirs).
-        if [ ! -f "${skill_dir}SKILL.md" ]; then
-            continue
-        fi
-        local target="${HERMES_SKILLS_DIR}/${name}"
-        # Replace existing symlink or directory so re-runs stay idempotent.
-        if [ -L "${target}" ] || [ -e "${target}" ]; then
-            rm -rf "${target}"
-        fi
-        ln -s "${skill_dir%/}" "${target}"
-        linked=$((linked + 1))
-    done
-    shopt -u nullglob
+    link_skill_symlinks "${HERMES_SKILLS_DIR}"
+    local linked="${SKILL_LINK_COUNT}"
 
     echo -e "${GREEN}✓ ${linked} skill(s) de specai vinculadas en ${HERMES_SKILLS_DIR}${NC}"
-    if [ "${skipped}" -gt 0 ]; then
-        echo -e "${YELLOW}  ${skipped} ya estaban instaladas (revisá con 'hermes skills list')${NC}"
-    fi
     echo -e "\n${GREEN}${BOLD}Instalación en Hermes completada.${NC}"
     echo -e "Verificá con: ${CYAN}hermes skills list | grep specai${NC}\n"
 }
@@ -238,17 +241,8 @@ uninstall_hermes() {
         return 0
     fi
 
-    local removed=0
-    # glob with -- to keep `specai-*` from expanding to filenames starting with `-`.
-    shopt -s nullglob
-    for link in "${HERMES_SKILLS_DIR}"/specai-*; do
-        if [ -L "${link}" ]; then
-            rm -f "${link}"
-            echo -e "  ${RED}✗${NC} Removido: $(basename "${link}")"
-            removed=$((removed + 1))
-        fi
-    done
-    shopt -u nullglob
+    unlink_skill_symlinks "${HERMES_SKILLS_DIR}"
+    local removed="${SKILL_REMOVE_COUNT}"
 
     if [ "${removed}" -eq 0 ]; then
         echo -e "${YELLOW}  No había skills de specai instaladas en Hermes.${NC}"
@@ -424,22 +418,8 @@ link_universal() {
     local universal_skills_dir="${UNIVERSAL_SKILLS_DIR:-${HOME}/.agents/skills}"
     mkdir -p "${universal_skills_dir}"
 
-    local linked=0
-    shopt -s nullglob
-    for skill_dir in "${REPO_SKILLS_DIR}"/*/; do
-        local name
-        name="$(basename "${skill_dir}")"
-        if [ ! -f "${skill_dir}SKILL.md" ]; then
-            continue
-        fi
-        local target="${universal_skills_dir}/${name}"
-        if [ -L "${target}" ] || [ -e "${target}" ]; then
-            rm -rf "${target}"
-        fi
-        ln -s "${skill_dir%/}" "${target}"
-        linked=$((linked + 1))
-    done
-    shopt -u nullglob
+    link_skill_symlinks "${universal_skills_dir}"
+    local linked="${SKILL_LINK_COUNT}"
 
     echo -e "${GREEN}✓ ${linked} skill(s) de specai vinculadas en ${universal_skills_dir}${NC}"
     echo -e "\n${GREEN}${BOLD}Instalación en Universal (.agents) completada.${NC}\n"
@@ -455,16 +435,8 @@ unlink_universal() {
         return 0
     fi
 
-    local removed=0
-    shopt -s nullglob
-    for link in "${universal_skills_dir}"/specai-*; do
-        if [ -L "${link}" ]; then
-            rm -f "${link}"
-            echo -e "  ${RED}✗${NC} Removido: $(basename "${link}")"
-            removed=$((removed + 1))
-        fi
-    done
-    shopt -u nullglob
+    unlink_skill_symlinks "${universal_skills_dir}"
+    local removed="${SKILL_REMOVE_COUNT}"
 
     if [ "${removed}" -eq 0 ]; then
         echo -e "${YELLOW}  No había skills de specai instaladas en Universal (.agents).${NC}"
@@ -551,6 +523,30 @@ detect_harnesses() {
     echo "${detected[*]}"
 }
 
+# Dispatch link/unlink operations for every supported harness. Install and
+# update intentionally call the link action to preserve their historical
+# semantics.
+dispatch_harness() {
+    local action="$1"
+    local harness="$2"
+    local unknown_label="$3"
+    shift 3
+
+    case "${action}:${harness}" in
+        link:antigravity) link_antigravity "$@" ;;
+        unlink:antigravity) unlink_antigravity "$@" ;;
+        link:codex) link_codex "$@" ;;
+        unlink:codex) unlink_codex "$@" ;;
+        link:opencode) link_opencode "$@" ;;
+        unlink:opencode) unlink_opencode "$@" ;;
+        link:hermes) link_hermes "$@" ;;
+        unlink:hermes) unlink_hermes "$@" ;;
+        link:universal) link_universal "$@" ;;
+        unlink:universal) unlink_universal "$@" ;;
+        *) echo -e "  ${CYAN}${unknown_label}:${NC} ${harness}" ;;
+    esac
+}
+
 # Link specai to detected harnesses
 cmd_link() {
     local harnesses
@@ -561,26 +557,7 @@ cmd_link() {
         return 0
     fi
     for h in $harnesses; do
-        case "$h" in
-            antigravity)
-                link_antigravity "$@"
-                ;;
-            codex)
-                link_codex "$@"
-                ;;
-            opencode)
-                link_opencode "$@"
-                ;;
-            hermes)
-                link_hermes "$@"
-                ;;
-            universal)
-                link_universal "$@"
-                ;;
-            *)
-                echo -e "  ${CYAN}Harness detectado:${NC} $h"
-                ;;
-        esac
+        dispatch_harness link "$h" "Harness detectado" "$@"
     done
 }
 
@@ -594,26 +571,7 @@ cmd_unlink() {
         return 0
     fi
     for h in $harnesses; do
-        case "$h" in
-            antigravity)
-                unlink_antigravity "$@"
-                ;;
-            codex)
-                unlink_codex "$@"
-                ;;
-            opencode)
-                unlink_opencode "$@"
-                ;;
-            hermes)
-                unlink_hermes "$@"
-                ;;
-            universal)
-                unlink_universal "$@"
-                ;;
-            *)
-                echo -e "  ${CYAN}Harness desvinculado:${NC} $h"
-                ;;
-        esac
+        dispatch_harness unlink "$h" "Harness desvinculado" "$@"
     done
 }
 
@@ -628,26 +586,7 @@ cmd_install() {
         return 0
     fi
     for h in $harnesses; do
-        case "$h" in
-            antigravity)
-                link_antigravity "$@"
-                ;;
-            codex)
-                link_codex "$@"
-                ;;
-            opencode)
-                link_opencode "$@"
-                ;;
-            hermes)
-                link_hermes "$@"
-                ;;
-            universal)
-                link_universal "$@"
-                ;;
-            *)
-                echo -e "  ${CYAN}Harness instalado:${NC} $h"
-                ;;
-        esac
+        dispatch_harness link "$h" "Harness instalado" "$@"
     done
     echo -e "\n${GREEN}${BOLD}Instalación completada en harnesses: ${harnesses}${NC}"
     echo "PASS: install configured all detected harnesses"
@@ -687,92 +626,12 @@ cmd_update() {
 
     if [ -n "$harnesses" ]; then
         for h in $harnesses; do
-            case "$h" in
-                antigravity)
-                    link_antigravity "${filtered_args[@]}"
-                    ;;
-                codex)
-                    link_codex "${filtered_args[@]}"
-                    ;;
-                opencode)
-                    link_opencode "${filtered_args[@]}"
-                    ;;
-                hermes)
-                    link_hermes "${filtered_args[@]}"
-                    ;;
-                universal)
-                    link_universal "${filtered_args[@]}"
-                    ;;
-                *)
-                    echo -e "  ${CYAN}Harness refrescado:${NC} $h"
-                    ;;
-            esac
+            dispatch_harness link "$h" "Harness refrescado" "${filtered_args[@]}"
         done
     fi
 
     echo -e "\n${GREEN}${BOLD}¡Actualización completa!${NC}"
     echo "PASS: update refreshed all detected harnesses"
-}
-
-# Run doctor diagnostics
-cmd_doctor() {
-    local json_mode=0
-    for arg in "$@"; do
-        if [[ "$arg" == "--json" ]]; then
-            json_mode=1
-            break
-        fi
-    done
-
-    local harnesses
-    harnesses=$(detect_harnesses)
-
-    local doctor_exit=0
-
-    if [[ "$json_mode" -eq 1 ]]; then
-        local doctor_out="{}"
-        if [ -f "${REPO_ROOT}/scripts/specai-doctor.sh" ]; then
-            doctor_out=$(bash "${REPO_ROOT}/scripts/specai-doctor.sh" "$@" 2>/dev/null) || doctor_exit=$?
-        fi
-        cat <<<"$doctor_out"
-        return "$doctor_exit"
-    fi
-
-    echo -e "${BLUE}${BOLD}═══════════════════════════════════════════════════════${NC}"
-    echo -e "${BLUE}${BOLD}            SpecAI — Diagnóstico Unificado             ${NC}"
-    echo -e "${BLUE}${BOLD}═══════════════════════════════════════════════════════${NC}"
-    echo -e "${CYAN}Harnesses detectados:${NC} ${harnesses:-ninguno}"
-    echo ""
-    if [ -f "${REPO_ROOT}/scripts/specai-doctor.sh" ]; then
-        echo -e "${BLUE}${BOLD}Diagnóstico de configuración y skills...${NC}"
-        bash "${REPO_ROOT}/scripts/specai-doctor.sh" "$@" || doctor_exit=$?
-        echo ""
-    fi
-    if [[ " $harnesses " =~ " hermes " ]]; then
-        local hermes_count=0
-        if [ -d "${HERMES_SKILLS_DIR}" ]; then
-            hermes_count=$(find "${HERMES_SKILLS_DIR}" -mindepth 1 -maxdepth 1 -name "specai-*" 2>/dev/null | wc -l || true)
-        fi
-        if [ "$hermes_count" -gt 0 ]; then
-            echo -e "  ${GREEN}✓${NC} Hermes: ${hermes_count} skills vinculadas en ${HERMES_SKILLS_DIR}"
-        else
-            echo -e "  ${YELLOW}⚠️${NC}  Hermes: 0 skills vinculadas en ${HERMES_SKILLS_DIR} (ejecutá: ./specai link-hermes)"
-        fi
-    fi
-    if [[ " $harnesses " =~ " universal " ]]; then
-        local universal_count=0
-        local u_dir="${UNIVERSAL_SKILLS_DIR:-${HOME}/.agents/skills}"
-        if [ -d "${u_dir}" ]; then
-            universal_count=$(find "${u_dir}" -mindepth 1 -maxdepth 1 -name "specai-*" 2>/dev/null | wc -l || true)
-        fi
-        if [ "$universal_count" -gt 0 ]; then
-            echo -e "  ${GREEN}✓${NC} Universal (.agents): ${universal_count} skills vinculadas en ${u_dir}"
-        else
-            echo -e "  ${YELLOW}⚠️${NC}  Universal (.agents): 0 skills vinculadas en ${u_dir} (ejecutá: ./specai link-universal)"
-        fi
-    fi
-
-    return "$doctor_exit"
 }
 
 # Help / Usage
@@ -785,8 +644,6 @@ show_help() {
     echo -e "  ${RED}unlink${NC}              Desvincula y limpia SpecAI de los harnesses detectados"
     echo -e "  ${GREEN}install${NC}             Instala SpecAI en los harnesses detectados"
     echo -e "  ${GREEN}update${NC}              Actualiza SpecAI desde el origen remoto"
-    echo -e "  ${CYAN}doctor${NC}              Verifica configuración, skills y proyecto"
-    echo -e "  ${BLUE}config${NC}              Muestra la configuración general"
     echo -e "  ${YELLOW}help${NC}                Muestra esta ayuda"
     echo ""
     echo -e "Si ejecutás ./specai sin argumentos, se abrirá el menú interactivo."
@@ -850,14 +707,6 @@ if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
         uninstall|--uninstall)
             shift 2>/dev/null || true
             uninstall_plugin "$@"
-            ;;
-        doctor|--doctor)
-            shift 2>/dev/null || true
-            cmd_doctor "$@"
-            ;;
-        config|--config)
-            shift 2>/dev/null || true
-            cmd_config "$@"
             ;;
         detect-harnesses|--detect-harnesses)
             detect_harnesses

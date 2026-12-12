@@ -1,12 +1,12 @@
 {
   "specai-plan": {
     "description": "Run SpecAI’s canonical workflow from its plan skill.",
-    "template": "Load and follow `specai-plan` as the source of truth. Resolve the request, write and approve the PRD, create the other five concise documents, then ask once whether to implement or save to backlog. If implementation is chosen, use the documented task flow and one global build/review/verifier gate; present acceptance only after a passing gate. Do not duplicate the workflow here.\n",
+    "template": "Load and follow `specai-plan` as the source of truth. Resolve the request, approve the PRD, create the other five concise documents, then ask once to implement or backlog. During implementation, run only each task's focused TDD check per commit; run the full suite once at the single global gate before acceptance. Do not duplicate the workflow here.\n",
     "subtask": false
   },
   "specai-mini": {
     "description": "Run SpecAI in compact mode for a small feature or bug fix.",
-    "template": "Load and follow `specai-plan` in compact mode. Keep the same six documents and acceptance requirements; reduce explanation, not decision coverage, verification, or safety.\n",
+    "template": "Load and follow `specai-plan` in compact mode. Keep the same six documents and acceptance requirements; trim explanation, not decision coverage, focused TDD checks, global verification, or safety.\n",
     "subtask": false
   },
   "specai-explore": {
@@ -16,7 +16,7 @@
   },
   "specai-verify": {
     "description": "Verify implementation against acceptance criteria.",
-    "template": "Verify the current implementation against the acceptance criteria in the spec and plan documents.\n\n1. Find the relevant _plan.md / _verify.md / spec files.\n2. Check each acceptance criterion against the implementation.\n3. Report pass/fail for each criterion.\n4. If failures, suggest corrective tasks.\n\nReport results clearly.",
+    "template": "Run the single final global gate (once after all task commits, never per intermediate commit) against acceptance criteria:\n\n1. Find the feature's `-spec.md`, `-plan.md`, and `-verify.md` files.\n2. Run the full build and complete test suite (`run-all.sh`, `specai-evals.sh`, etc.) once.\n3. Check each acceptance criterion against current HEAD and report pass/fail with evidence.\n4. On failures, add corrective tasks.",
     "subtask": false
   },
   "specai-review": {
@@ -40,18 +40,13 @@
     "subtask": false
   },
   "specai-init": {
-    "description": "Initialize docs/specai/project/ incrementally, verify config, and optionally run a scoped preflight for one unidad funcional acotada.",
-    "template": "Run bash scripts/specai-init.sh (optionally --scope <path>) to create the general settings file and docs/specai/project/. It does not install agent roles or scan the whole repository. Report the result.\n",
+    "description": "Ensure docs/specai/project/ exists and optionally check one scoped functional unit.",
+    "template": "Run bash scripts/specai-init.sh (optionally --scope <path>) only when explicit initialization is useful. It creates or checks docs/specai/project/ and nothing outside the repository. It does not create global SpecAI configuration, install agents, select models, or scan the whole repository. Report the result.\n",
     "subtask": false
   },
   "specai-finish": {
     "description": "Prepare and archive a completed feature only after documentation, SPEC_DRIFT, verifier, Gate UA, and explicit user consent pass.",
     "template": "Run only after Gate UA has been explicitly accepted and the global review and verifier pass. The explicit user invocation of `/specai-finish` is explicit user permission for this ordered package; do not request intermediate confirmation. First run `bash scripts/specai-finish.sh preflight <Feature-ID>` and stop on SPEC_DRIFT, readiness failure, or uncertainty. Then run `bash scripts/specai-finish.sh preview <Feature-ID>` and inspect the proposed changes, including the `GIT_PENDING` status. In order: apply the approved project-spec deltas, archive the six feature documents, create the scoped closing commit, push the current feature branch, and create a pull request. Use `bash scripts/specai-finish.sh archive <Feature-ID> --confirm-archive` for the archive step. `GIT_PENDING` reports the remaining package actions; it is not a request for additional per-step permission. On any failure or uncertain outcome, stop and report it; do not merge; do not delete the branch.",
-    "subtask": false
-  },
-  "specai-config": {
-    "description": "View or change general SpecAI settings.",
-    "template": "Read or update `~/.config/specai/config.json` as requested. The supported general setting is document `language`. SpecAI does not have persistent agent roles, per-role model settings, or model profiles.\n",
     "subtask": false
   },
   "specai-write-propose": {

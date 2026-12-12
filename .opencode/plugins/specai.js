@@ -5,12 +5,11 @@
  * Overrides the built-in `skill` tool to load specai skills from our directory
  * without registering them in OpenCode's skill system (which would auto-generate
  * slash commands for every skill).
- * Does not register or configure persistent agent roles.
+ * Does not register or configure agent roles, model profiles, or worker routing.
  */
 
 import path from 'path';
 import fs from 'fs';
-import os from 'os';
 import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -36,16 +35,6 @@ const extractAndStripFrontmatter = (content) => {
 };
 
 let _bootstrapCache = undefined;
-
-const readConfig = () => {
-  const configRoot = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
-  const configFile = path.join(configRoot, 'specai', 'config.json');
-  try {
-    return JSON.parse(fs.readFileSync(configFile, 'utf8'));
-  } catch {
-    return {};
-  }
-};
 
 export const SpecaiPlugin = async () => {
   const specaiSkillsDir = path.resolve(__dirname, '../../skills');
@@ -85,44 +74,22 @@ ${skillsXml}
     const fullContent = fs.readFileSync(skillPath, 'utf8');
     const { content } = extractAndStripFrontmatter(fullContent);
 
-    const config = readConfig();
-    const language = config.language || 'auto';
-    const langInstruction = language === 'auto'
-      ? 'Write documents (plans, tasks, designs, specs, changelogs, READMEs) in the same language the user is speaking. If the user writes in Spanish, write docs in Spanish. If English, write in English.'
-      : `Write all documents (plans, tasks, designs, specs, changelogs, READMEs) in ${language}.`;
-    const soulConfig = config.soul || {};
-    const configuredSoulPath = soulConfig.path
-      ? (soulConfig.path.startsWith('~/')
-        ? path.join(os.homedir(), soulConfig.path.slice(2))
-        : path.join(os.homedir(), '.config', 'specai', soulConfig.path))
-      : null;
-    const repoSoulPath = path.resolve(specaiSkillsDir, '..', 'souls', 'default.md');
-    const soulPath = configuredSoulPath && fs.existsSync(configuredSoulPath)
-      ? configuredSoulPath
-      : repoSoulPath;
-    const soulContent = fs.existsSync(soulPath)
-      ? fs.readFileSync(soulPath, 'utf8').trim()
-      : '';
-    const soulInstruction = `# Soul (persistent voice and tone)\nApply this voice to ALL responses, regardless of which skill, subagent, or slash command is active. The soul changes presentation, not workflow or implementation decisions.\n\n${soulContent}`;
+    const langInstruction = 'Write documents (plans, tasks, designs, specs, changelogs, READMEs) in the same language the user is speaking. If the user writes in Spanish, write docs in Spanish. If English, write in English.';
 
     const toolMapping = `**Tool Mapping for OpenCode:**
 When skills reference tools you don't have, substitute OpenCode equivalents:
 - \`TodoWrite\` → \`todowrite\`
-- \`Task\` tool with subagents → Use OpenCode's \`delegate\` tool or @mention
 - \`Skill\` tool → OpenCode's native \`skill\` tool
 - \`Read\`, \`Write\`, \`Edit\`, \`Bash\` → Your native tools
 
 Use OpenCode's native \`skill\` tool to list and load skills.
 
-**Document language:** ${langInstruction}
-Change it in \`~/.config/specai/config.json\``;
+**Document language:** ${langInstruction}`;
 
     _bootstrapCache = `<EXTREMELY_IMPORTANT>
 You have specai.
 
 **IMPORTANT: The bootstrap skill content is included below. It is ALREADY LOADED - you are currently following it. Do NOT use the skill tool to load "specai-bootstrap" again - that would be redundant.**
-
-${soulInstruction}
 
 # Workflow bootstrap
 ${content}

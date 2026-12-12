@@ -1,6 +1,6 @@
 {
   "name": "specai",
-  "description": "SpecAI workflow skills from the canonical ./skills/ source (35 skills) for Antigravity",
+  "description": "SpecAI workflow skills from the canonical ./skills/ source (31 skills) for Antigravity",
   "version": "1.0.3",
   "author": {
     "name": "ArceApps",
@@ -10,5 +10,5 @@
   "repository": "https://github.com/ArceApps/specai",
   "license": "MIT",
   "skills": "./skills/",
-  "skillCount": 35
+  "skillCount": 31
 }

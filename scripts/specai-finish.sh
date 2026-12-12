@@ -128,7 +128,6 @@ for name, path in paths.items():
         raise SystemExit(1)
 
 checks = (
-    ("spec", r"(?im)^\s*(?:\*\*)?Delta status\s*:\s*(?:\*\*)?\s*applied\s*(?:\*\*)?\s*$", "project spec delta is not applied"),
     ("plan", r"(?im)^\s*(?:\*\*)?Gate UA\s*[:：]\s*(?:\*\*)?\s*(?:accepted|acepto|aceptado|ok)\s*(?:\*\*)?\s*$", "Gate UA is not accepted"),
     ("plan", r"(?im)^\s*(?:\*\*)?Gate UA HTD\s*[:：]\s*(?:\*\*)?\s*(?:presented|presentado)\s*(?:\*\*)?\s*$", "Gate UA HTD was not presented"),
     ("plan", r"(?im)^\s*(?:\*\*)?Code review\s*[:：]\s*(?:\*\*)?\s*PASS\s*(?:\*\*)?\s*$", "code review has not passed"),
@@ -140,20 +139,42 @@ for name, pattern, message in checks:
         print(f"FINISH_BLOCKED: {message}", file=sys.stderr)
         raise SystemExit(1)
 
-delta_pattern = re.compile(r"(?im)^\s*(?:\*\*)?Delta status\s*:\s*(?:\*\*)?\s*applied\s*(?:\*\*)?\s*$")
-project_updates = []
-for project_spec in sorted(project_specs.glob("*.md")):
-    if project_spec.is_symlink():
-        continue
-    try:
-        project_text = project_spec.read_text(encoding="utf-8")
-    except OSError:
-        continue
-    if feature_id in project_text and delta_pattern.search(project_text):
-        project_updates.append(project_spec)
-if not project_updates:
-    print("FINISH_BLOCKED: project spec delta is not applied", file=sys.stderr)
+delta_declaration_pattern = re.compile(
+    r"(?im)^\s*(?:\*\*)?Delta status\s*:\s*(?:\*\*)?\s*"
+    r"(.*?)\s*(?:\*\*)?\s*$"
+)
+feature_deltas = [value.strip().lower() for value in delta_declaration_pattern.findall(texts["spec"])]
+if len(feature_deltas) != 1 or feature_deltas[0] not in {"applied", "not-applicable"}:
+    print(
+        "FINISH_BLOCKED: feature spec must contain exactly one Delta status declaration "
+        "with value applied or not-applicable",
+        file=sys.stderr,
+    )
     raise SystemExit(1)
+
+delta_pattern = re.compile(
+    r"(?im)^\s*(?:\*\*)?Delta status\s*:\s*(?:\*\*)?\s*"
+    r"(applied|not-applicable)\s*(?:\*\*)?\s*$"
+)
+if feature_deltas[0] == "applied":
+    project_updates = []
+    for project_spec in sorted(project_specs.glob("*.md")):
+        if project_spec.is_symlink():
+            continue
+        try:
+            project_text = project_spec.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        project_delta = delta_pattern.search(project_text)
+        if (
+            feature_id in project_text
+            and project_delta
+            and project_delta.group(1).lower() == "applied"
+        ):
+            project_updates.append(project_spec)
+    if not project_updates:
+        print("FINISH_BLOCKED: project spec delta is not applied", file=sys.stderr)
+        raise SystemExit(1)
 
 print("ready")
 PY

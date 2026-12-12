@@ -21,7 +21,7 @@ Route by intent:
 - Report a problem with an active plan → /specai-iterate.
 - Audit bloat → /specai-audit; explore architecture or trade-offs → /specai-explore.
 - View/select pending plans → /specai-backlog.
-- Initialize/setup → /specai-onboarding; general settings → /specai-config; create proposal docs after PRD approval → /specai-write-propose; inspect progress → /specai-status.
+- Initialize/setup → /specai-onboarding; create proposal docs after PRD approval → /specai-write-propose; inspect progress → /specai-status.
 - If none clearly fits → /specai-help.
 
 Recommend only the command and concise rationale, with the user's prompt as an optional argument where useful. The user decides whether to run it.

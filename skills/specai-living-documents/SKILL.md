@@ -4,7 +4,7 @@ description: Keep the six feature documents concise and current during implement
 command: false
 metadata:
   author: ArceApps SpecAI
-  version: "1.0"
+  version: "2.0"
 ---
 
 # Living documents
@@ -17,27 +17,18 @@ Full and Mini use the same six documents. Give each fact one owner:
 - `plan.md`: execution order and material decisions, blockers or changes of
   direction. Do not copy the task list or keep a command diary.
 - `tasks.md`: the only task list. Each task names exact files, intended change,
-  dependencies, parallelizability, criterion IDs, one focused command and
-  expected result, and status. Add steps only when the command needs them.
+  dependencies, criterion IDs, one focused command and expected result, and
+  status. Do not store agent, worker, provider, model, or parallelization metadata.
 - `verify.md`: global Given/When/Then criteria, type, seam, exact check,
-  current-HEAD evidence, failures/correctives and manual HTD. Derive coverage
-  from criterion IDs in `tasks.md`; do not repeat it in a matrix.
-
-The compact task and verification forms are preferred for new features. The
-validators continue accepting historical forms; do not rewrite archives.
+  current-HEAD evidence, failures/correctives and manual HTD.
 
 After a task's focused test or direct check passes, update `tasks` to mark its
-state `completed` and commit that task's code and documentation together. Record
-a plan entry only for a decision, blocker, corrective batch, or outcome needed
-to resume or understand the work. Use the three states defined by
-`specai-writing-plans`. While the next eligible task is being implemented,
-documentation for the previous task may be updated in parallel; serialize
-shared-document writes and commits, and stage only the completed task's changes.
+state `completed` and commit that task's code and documentation together. Use
+the three states defined by `specai-writing-plans`. Always serialize
+shared-document writes and commits. Record a plan entry only for a decision,
+blocker, corrective batch, or outcome needed to resume or understand the work.
 
-Do not run code review per task. Update `verify` at the single global gate,
-not after every task-local check. A failure preserves its criterion and
-evidence and adds a traceable corrective task. The manual HTD is completed in
-verify after global PASS; plan references it but does not duplicate it.
-
-Keep execution notes factual and brief. Do not duplicate PRD, spec, design,
-task, or verification content in the plan.
+Do not run code review or the full suite per task commit. Update `verify` at
+the single global gate, where the full suite runs once. A failure preserves its
+criterion and evidence and adds a traceable corrective task. Keep notes factual
+and brief.

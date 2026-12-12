@@ -53,8 +53,4 @@ if [[ -f "CONTEXT.md" ]]; then
   echo "   📝 CONTEXT.md present — terminology aligned"
 fi
 
-if [[ $warnings -gt 0 ]]; then
-  echo "   💡 Tip: Delegate doc updates to specai-documentation agent."
-fi
-
 exit 0
