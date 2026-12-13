@@ -38,15 +38,35 @@ let _bootstrapCache = undefined;
 
 export const SpecaiPlugin = async () => {
   const specaiSkillsDir = path.resolve(__dirname, '../../skills');
+  const canonicalSkillsDir = fs.realpathSync(specaiSkillsDir);
+
+  const resolveContainedSkillPath = (candidatePath) => {
+    let realSkillPath;
+    try {
+      realSkillPath = fs.realpathSync(candidatePath);
+    } catch {
+      return null;
+    }
+    const rel = path.relative(canonicalSkillsDir, realSkillPath);
+    if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+      return null;
+    }
+    return realSkillPath;
+  };
 
   // Build the available skills catalog once at startup
-  const specaiSkills = fs.readdirSync(specaiSkillsDir, { withFileTypes: true })
-    .filter(d => d.isDirectory() && fs.existsSync(path.join(specaiSkillsDir, d.name, 'SKILL.md')))
-    .map(d => {
-      const skillMd = fs.readFileSync(path.join(specaiSkillsDir, d.name, 'SKILL.md'), 'utf8');
-      const { frontmatter } = extractAndStripFrontmatter(skillMd);
-      return { name: d.name, description: frontmatter.description || '' };
-    });
+  const specaiSkills = [];
+  const specaiSkillPaths = new Map();
+  for (const d of fs.readdirSync(specaiSkillsDir, { withFileTypes: true })) {
+    if (!d.isDirectory()) continue;
+    const candidatePath = path.join(specaiSkillsDir, d.name, 'SKILL.md');
+    const realSkillPath = resolveContainedSkillPath(candidatePath);
+    if (!realSkillPath) continue;
+    const skillMd = fs.readFileSync(realSkillPath, 'utf8');
+    const { frontmatter } = extractAndStripFrontmatter(skillMd);
+    specaiSkills.push({ name: d.name, description: frontmatter.description || '' });
+    specaiSkillPaths.set(d.name, candidatePath);
+  }
 
   const skillsXml = specaiSkills
     .map(s => `  <skill>\n    <name>${s.name}</name>\n    <description>${s.description}</description>\n  </skill>`)
@@ -154,13 +174,22 @@ ${toolMapping}
           required: ['name'],
         },
         execute: async (params) => {
-          const { name } = params;
-          const skillPath = path.join(specaiSkillsDir, name, 'SKILL.md');
-          if (!fs.existsSync(skillPath)) {
+          const notFound = (requestedName) => {
             const names = specaiSkills.map(s => s.name).join(', ');
-            return `Skill "${name}" not found. Available specai skills: ${names}`;
+            return `Skill "${requestedName}" not found. Available specai skills: ${names}`;
+          };
+
+          const name = params && typeof params === 'object' ? params.name : undefined;
+          if (typeof name !== 'string' || name.length === 0 || !specaiSkillPaths.has(name)) {
+            return notFound(typeof name === 'string' ? name : String(name ?? ''));
           }
-          const fullContent = fs.readFileSync(skillPath, 'utf8');
+
+          const realSkillPath = resolveContainedSkillPath(specaiSkillPaths.get(name));
+          if (!realSkillPath) {
+            return notFound(name);
+          }
+
+          const fullContent = fs.readFileSync(realSkillPath, 'utf8');
           const { content } = extractAndStripFrontmatter(fullContent);
           return content;
         },
