@@ -11,7 +11,7 @@ PLUGIN_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 warning_message=""
 legacy_skills_dir="${HOME}/.config/specai/skills"
 if [ -d "$legacy_skills_dir" ]; then
-    warning_message="\n\n<important-reminder>IN YOUR FIRST REPLY AFTER SEEING THIS MESSAGE YOU MUST TELL THE USER:⚠️ **WARNING:** specai now uses the skills system. Custom skills in ~/.config/specai/skills will not be read. Move custom skills to ~/.claude/skills instead. To make this message go away, remove ~/.config/specai/skills</important-reminder>"
+    warning_message="\n\n<important-reminder>IN YOUR FIRST REPLY AFTER SEEING THIS MESSAGE YOU MUST TELL THE USER:⚠️ **WARNING:** specai now uses the skills system. Custom skills in ~/.config/specai/skills will not be read. Move custom skills to your active platform's skills directory instead. To make this message go away, remove ~/.config/specai/skills</important-reminder>"
 fi
 
 # Read the canonical bootstrap skill. A missing bootstrap is a broken
@@ -21,7 +21,7 @@ if [[ ! -f "$bootstrap_skill" ]]; then
     printf 'session-start: missing canonical skill: %s\n' "$bootstrap_skill" >&2
     exit 1
 fi
-using_specai_content=$(<"$bootstrap_skill")
+bootstrap_content=$(<"$bootstrap_skill")
 
 # Escape string for JSON embedding using bash parameter substitution.
 escape_for_json() {
@@ -34,15 +34,13 @@ escape_for_json() {
     printf '%s' "$s"
 }
 
-using_specai_escaped=$(escape_for_json "$using_specai_content")
+bootstrap_escaped=$(escape_for_json "$bootstrap_content")
 warning_escaped=$(escape_for_json "$warning_message")
-session_context="<EXTREMELY_IMPORTANT>\nYou have specai.\n\n**Below is the full content of your 'specai:using-specai' skill - your introduction to using skills. For all other skills, use the 'Skill' tool:**\n\n${using_specai_escaped}\n\n${warning_escaped}\n</EXTREMELY_IMPORTANT>"
+session_context="<EXTREMELY_IMPORTANT>\nYou have specai.\n\n**Below is the full content of your 'specai-bootstrap' skill - your introduction to using skills. For all other skills, use the 'Skill' tool:**\n\n${bootstrap_escaped}\n\n${warning_escaped}\n</EXTREMELY_IMPORTANT>"
 
 # Output context injection as JSON.
 if [ -n "${CURSOR_PLUGIN_ROOT:-}" ]; then
   printf '{\n  "additional_context": "%s"\n}\n' "$session_context"
-elif [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && [ -z "${COPILOT_CLI:-}" ]; then
-  printf '{\n  "hookSpecificOutput": {\n    "hookEventName": "SessionStart",\n    "additionalContext": "%s"\n  }\n}\n' "$session_context"
 else
   printf '{\n  "additionalContext": "%s"\n}\n' "$session_context"
 fi

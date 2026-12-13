@@ -34,7 +34,7 @@ if [[ -n "$LATEST_SPEC" ]]; then
   if [[ $AGE -gt 3600 ]]; then  # Older than 1 hour
     echo "   ⚠️  Warning: $PLAN_FILE hasn't been updated in over an hour."
     echo "   Living documents should be updated after each task."
-    ((warnings++))
+    warnings=$((warnings + 1))
   fi
   if [[ -f "$TASKS_FILE" ]]; then
     UNCHECKED=$(grep -c '^\- \[ \]' "$TASKS_FILE" 2>/dev/null || true)
@@ -42,14 +42,14 @@ if [[ -n "$LATEST_SPEC" ]]; then
     echo "   📋 Tasks: $CHECKED completed, $UNCHECKED remaining"
   else
     echo "   ⚠️  Warning: feature tasks file is missing: $TASKS_FILE"
-    ((warnings++))
+    warnings=$((warnings + 1))
   fi
 else
   echo "   ⚠️  No feature plan found under docs/specai/<feature-id>."
 fi
 
 # Check for domain model updates
-if [[ -f "CONTEXT.md" ]]; then
+if [[ -f "$SPEC_ROOT/CONTEXT.md" ]]; then
   echo "   📝 CONTEXT.md present — terminology aligned"
 fi
 
