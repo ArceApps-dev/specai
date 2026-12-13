@@ -27,7 +27,10 @@ artifacts throughout Full and Mini.
 4. Invoke `/specai-write-propose` (loads `specai-propose`) to create spec,
    designs, plan, tasks, and verify. Run mechanical document checks, then
    present one summary for approval and the implement/backlog choice. Do not
-   request approval per document.
+   request approval per document. Throughout documentation creation (PRD or
+   proposal), pause immediately if any doubt, undefined option, or new
+   undiscussed topic arises; never make implicit decisions—ask for confirmation
+   and resume only after the user answers.
 5. For implement, create the feature branch now, after the choice. For backlog,
    create no branch.
 6. Execute the approved tasks. Work directly by default. If the current coding

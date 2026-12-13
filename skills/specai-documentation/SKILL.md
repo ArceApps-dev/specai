@@ -23,3 +23,20 @@ Write documentation directly by default. If the platform offers native workers,
 a bounded documentation update may be delegated when its files are independent.
 Supply only task-specific instructions; never require a named documentation
 agent, model, provider, profile, or persistent role.
+
+## Pause on doubts
+
+While creating or updating any documentation, stop immediately whenever a doubt,
+multiple undefined options, or a new undiscussed topic arises. Do not continue
+drafting or make implicit decisions when a needed definition is missing.
+
+Present the open point concisely in the active conversation language, ask for
+confirmation, and resume drafting only after receiving the user's answer:
+
+```markdown
+**Documentation paused — clarification needed**
+- **Context:** <document or section being drafted>
+- **Doubt / open decision:** <specific doubt, undefined options, or new undiscussed topic>
+- **Options (if applicable):** <concise alternatives and trade-offs>
+- **Question:** <single direct confirmation needed before resuming>
+```

@@ -16,8 +16,10 @@ hide unresolved product or implementation choices.
 
 Before writing tasks, settle scope, requirements, and decisions. Each task must
 name its scope, dependencies, focused verification, and a clear completion
-condition. If a needed decision is missing, return to clarification; never
-invent it.
+condition. If a doubt, undefined option, new undiscussed topic, or missing
+decision arises while drafting, stop immediately without making implicit
+decisions, ask for confirmation using `specai-documentation`'s clarification
+format, and resume only after the user answers.
 
 Use `specai-living-documents` as the source of truth for the six files and
 their ownership. Keep the PRD brief. After the five proposal documents are

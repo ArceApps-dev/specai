@@ -13,8 +13,11 @@ From an approved `*-prd.md`, create five same-prefix siblings in its feature dir
 Keep them concise and non-duplicative using `specai-living-documents` ownership.
 Prefer compact task and verification forms; omit duplicate task lists, coverage
 matrices, boilerplate formulas, and routine command logs. Use only the approved
-PRD, settled interview, and repository facts; if an essential decision is
-unresolved, return to grill-me.
+PRD, settled interview, and repository facts; if a doubt, undefined option, new
+undiscussed topic, or unresolved decision arises, stop drafting immediately
+without making implicit decisions, ask for confirmation using
+`specai-documentation`'s clarification format (returning to grill-me if needed),
+and resume only after the user answers.
 
 Run only mechanical pre-gate checks: all five files exist, requirements map to
 tasks and acceptance criteria, and no contradictions or undefined paths/commands

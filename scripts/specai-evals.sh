@@ -147,6 +147,11 @@ for skill_dir in "$SKILLS_DIR"/*/; do
         note_warn "$skill_name: bootstrap should declare INQUEBRANTABLE documentation gates"
       fi
       ;;
+    specai-documentation)
+      if ! grep -q "^## Pause on doubts" "$skill_file" || ! grep -qi "implicit decision" "$skill_file"; then
+        note_warn "$skill_name: documentation must declare '## Pause on doubts' and prohibit implicit decisions"
+      fi
+      ;;
     specai-grill-me)
       if ! grep -q "Required Skills" "$skill_file" || ! grep -q "specai-bootstrap" "$skill_file"; then
         note_warn "$skill_name: grill-me must declare specai-bootstrap as a dependency"

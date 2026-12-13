@@ -31,7 +31,10 @@ implementation branch only after the user chooses implementation.
 
 **INQUEBRANTABLE:** Full and Mini require all six living documents before
 implementation. PRD approval precedes the other five documents, and the single
-proposal decision precedes the implement/backlog choice.
+proposal decision precedes the implement/backlog choice. During documentation
+creation, pause immediately on any doubt, undefined option, or new undiscussed
+topic—never make implicit decisions; ask for confirmation and resume only after
+the user answers.
 
 ## Skills and platform tools
 

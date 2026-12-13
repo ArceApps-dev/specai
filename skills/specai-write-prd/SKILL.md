@@ -17,3 +17,5 @@ Cover these points briefly:
 5. **Out of scope** — exclusions that prevent real ambiguity.
 
 Present the PRD path and a brief summary. Follow `/specai-plan` approval and document-creation order; add no separate per-skill approval gate. Keep PRD drafting branchless.
+
+If any doubt, undefined option, or new undiscussed topic arises while drafting the PRD, pause immediately without making implicit decisions, ask for confirmation using `specai-documentation`'s clarification format, and resume only after the user answers.
