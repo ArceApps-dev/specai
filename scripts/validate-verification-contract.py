@@ -40,6 +40,85 @@ BEHAVIORAL_CRITERION_TYPES = {"BEHAVIOR", "INTEGRATION", "VISUAL"}
 VALID_EVIDENCE_KINDS = {"STATIC", "TEST", "INTEGRATION", "RUNTIME", "RUNTIME_UNVERIFIED"}
 VALID_BEHAVIOR_KINDS = {"TEST", "INTEGRATION", "RUNTIME"}
 REPO_ROOT = Path(__file__).resolve().parents[1]
+FEATURE_DOC_PATH = re.compile(
+    r"^docs/specai/(?:feature/)?[0-9]{8}-[a-z0-9-]+/[0-9]{8}-[a-z0-9-]+-(?:prd|spec|designs|plan|tasks|verify)\.md$"
+)
+
+
+def normalize_seam(text: str) -> str:
+    cleaned = text.replace("`", "").casefold()
+    cleaned = re.sub(r"\s+", " ", cleaned)
+    return cleaned.strip(" \t\r\n.,;:'\"()[]")
+
+
+def resolve_repo_root(path: Path) -> Path:
+    search_dir = path.resolve().parent
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(search_dir), "rev-parse", "--show-toplevel"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return REPO_ROOT
+    resolved = result.stdout.strip()
+    return Path(resolved) if resolved else REPO_ROOT
+
+
+def is_verification_doc_path(rel_path: str, verify_rel_path: str | None) -> bool:
+    normalized = rel_path.replace("\\", "/")
+    if verify_rel_path is not None and normalized == verify_rel_path:
+        return True
+    if normalized == ".specai/backlog.json":
+        return True
+    if FEATURE_DOC_PATH.fullmatch(normalized):
+        return True
+    if verify_rel_path is not None:
+        rel = Path(normalized)
+        verify_rel = Path(verify_rel_path)
+        if rel.parent == verify_rel.parent and rel.name in {"verify.md", "plan.md", "tasks.md"}:
+            return True
+    return False
+
+
+def check_head_freshness(repo_root: Path, recorded: str, current: str, verify_path: Path) -> str | None:
+    if recorded == current:
+        return None
+    try:
+        ancestor = subprocess.run(
+            ["git", "-C", str(repo_root), "merge-base", "--is-ancestor", recorded, current],
+            capture_output=True,
+            text=True,
+        )
+    except OSError:
+        return f"could not verify ancestry for HEAD {recorded}"
+    if ancestor.returncode != 0:
+        return f"HEAD {recorded} is not a valid ancestor of current HEAD {current}"
+
+    try:
+        diff = subprocess.run(
+            ["git", "-C", str(repo_root), "-c", "core.quotepath=false", "diff", "--name-only", f"{recorded}..{current}"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return f"could not inspect changes between {recorded} and current HEAD {current}"
+
+    try:
+        verify_rel_path: str | None = verify_path.resolve().relative_to(repo_root.resolve()).as_posix()
+    except ValueError:
+        verify_rel_path = None
+
+    changed_files = [line.strip() for line in diff.stdout.splitlines() if line.strip()]
+    non_doc_changes = [item for item in changed_files if not is_verification_doc_path(item, verify_rel_path)]
+    if non_doc_changes:
+        return (
+            f"HEAD {recorded} is stale relative to current HEAD {current}; "
+            f"non-verification files changed: {', '.join(non_doc_changes)}"
+        )
+    return None
 
 
 def error(path: Path, message: str) -> str:
@@ -64,10 +143,10 @@ def evidence_values(text: str) -> dict[str, list[str]]:
     return values
 
 
-def current_head() -> str | None:
+def current_head(repo_root: Path = REPO_ROOT) -> str | None:
     try:
         result = subprocess.run(
-            ["git", "-C", str(REPO_ROOT), "rev-parse", "--verify", "HEAD^{commit}"],
+            ["git", "-C", str(repo_root), "rev-parse", "--verify", "HEAD^{commit}"],
             check=True,
             capture_output=True,
             text=True,
@@ -84,6 +163,7 @@ def validate_pass_evidence(
     criterion_type: str,
     values: dict[str, str],
     current: str | None,
+    repo_root: Path = REPO_ROOT,
 ) -> list[str]:
     errors: list[str] = []
     evidence = evidence_values(values.get("Evidence", ""))
@@ -105,8 +185,10 @@ def validate_pass_evidence(
         errors.append(error(path, f"{criterion_id}: PASS evidence HEAD must be a full commit hash"))
     elif current is None:
         errors.append(error(path, f"{criterion_id}: current HEAD could not be resolved; PASS evidence is unverifiable"))
-    elif head != current:
-        errors.append(error(path, f"{criterion_id}: PASS evidence HEAD does not match current HEAD {current}"))
+    else:
+        freshness_error = check_head_freshness(repo_root, head, current, path)
+        if freshness_error:
+            errors.append(error(path, f"{criterion_id}: PASS evidence {freshness_error}"))
 
     if kind not in VALID_EVIDENCE_KINDS:
         errors.append(error(path, f"{criterion_id}: evidence kind must be one of {', '.join(sorted(VALID_EVIDENCE_KINDS))}"))
@@ -123,8 +205,8 @@ def validate_pass_evidence(
 
     if criterion_type in BEHAVIORAL_CRITERION_TYPES:
         basis = one("basis").lower()
-        seam = one("seam")
-        seam_contract = values.get("Verification seam", "").casefold()
+        seam = normalize_seam(one("seam"))
+        seam_contract = normalize_seam(values.get("Verification seam", ""))
         if basis != "behavioral":
             errors.append(error(path, f"{criterion_id}: behavioral PASS rejects tautological, isolated, static, and coverage-only evidence"))
         if kind not in VALID_BEHAVIOR_KINDS:
@@ -136,11 +218,11 @@ def validate_pass_evidence(
             errors.append(error(path, f"{criterion_id}: TEST or INTEGRATION evidence must identify one test"))
         if test_entries:
             test_path = test_entries[0].split("::", 1)[0]
-            if not test_path or not (REPO_ROOT / test_path).is_file():
+            if not test_path or not (repo_root / test_path).is_file():
                 errors.append(error(path, f"{criterion_id}: behavioral PASS test file must exist in the repository"))
             elif test_path not in command:
                 errors.append(error(path, f"{criterion_id}: behavioral PASS command must execute its identified test"))
-        if not seam or seam.casefold() not in seam_contract:
+        if not seam or seam not in seam_contract:
             errors.append(error(path, f"{criterion_id}: behavioral PASS seam must match a declared Verification seam"))
 
     return errors
@@ -197,7 +279,8 @@ def validate_tasks(path: Path) -> tuple[list[str], set[str], dict[str, set[str]]
 def validate(path: Path, tasks_path: Path | None) -> list[str]:
     text = path.read_text(encoding="utf-8")
     errors: list[str] = []
-    head = current_head()
+    repo_root = resolve_repo_root(path)
+    head = current_head(repo_root)
     acceptance_match = re.search(r"^## Acceptance Criteria\s*$", text, re.MULTILINE)
     fields = field_values(text[:acceptance_match.start()] if acceptance_match else text)
     state_fields = field_values(top_level_section(text, "Verification State"))
@@ -271,6 +354,7 @@ def validate(path: Path, tasks_path: Path | None) -> list[str]:
                     criterion_type,
                     values,
                     head,
+                    repo_root,
                 )
             )
 
@@ -306,8 +390,12 @@ def validate(path: Path, tasks_path: Path | None) -> list[str]:
         last_head = state_fields.get("Last verified HEAD", "").strip().strip("`").lower()
         if head is None:
             errors.append(error(path, "Status PASS requires a resolvable current HEAD"))
-        elif last_head != head:
-            errors.append(error(path, f"Status PASS requires Last verified HEAD to match current HEAD {head}"))
+        elif not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", last_head):
+            errors.append(error(path, "Status PASS requires Last verified HEAD to be a full commit hash"))
+        else:
+            freshness_error = check_head_freshness(repo_root, last_head, head, path)
+            if freshness_error:
+                errors.append(error(path, f"Status PASS Last verified {freshness_error}"))
 
     if tasks_path:
         task_errors, task_ids, task_criteria, task_statuses = validate_tasks(tasks_path)

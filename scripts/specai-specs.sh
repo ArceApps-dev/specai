@@ -115,8 +115,10 @@ case "$command_name" in
       repo_root="$3"
     elif [[ -n "${SPECIAI_ROOT:-}" ]]; then
       repo_root="$SPECIAI_ROOT"
+    elif repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" && [[ -n "$repo_root" ]]; then
+      :
     else
-      die "repository root is required: pass [repo-root] or set SPECIAI_ROOT"
+      die "repository root is required: pass [repo-root], set SPECIAI_ROOT, or run inside a git repository"
     fi
     validate_artifacts "$feature_id" "$repo_root"
     ;;

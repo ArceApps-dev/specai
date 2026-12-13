@@ -23,13 +23,15 @@ find_latest_feature_dir() {
 
 echo "🔒 specai enforcement gate: pre-implement check"
 
-# Check if we're on a specai feature branch
+# Check if we're on a working branch (skip base branches and detached/unknown states)
 BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "unknown")
 
-if [[ "$BRANCH" != feature/* ]]; then
-  echo "   ⚠️  Not on a feature branch ($BRANCH). Skipping spec checks."
-  exit 0
-fi
+case "$BRANCH" in
+  main|master|dev|develop|HEAD|unknown|"")
+    echo "   ⚠️  Not on a working branch ($BRANCH). Skipping spec checks."
+    exit 0
+    ;;
+esac
 
 # Check for the active feature plan
 LATEST_SPEC="$(find_latest_feature_dir || true)"

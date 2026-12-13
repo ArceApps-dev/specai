@@ -13,7 +13,7 @@ SECTION_HEADER = re.compile(r"^#{1,6} .*$", re.MULTILINE)
 DIRECT_FIELD = re.compile(r"^[ \t]*\*\*([^*\r\n:]+):\*\*[ \t]*(.*)$", re.MULTILINE)
 CONTRACT_FIELD = re.compile(r"^[ \t]*-[ \t]*\*\*(Target|Location|Current|Change|Assertion|Deferred):\*\*[ \t]*(.*?)\s*$", re.MULTILINE)
 BACKTICKED_ENTRY = re.compile(r"`([^`]+)`")
-COMPACT_FIELDS = ("Change", "Depends On", "Parallelizable", "Run", "Expected", "Status")
+COMPACT_FIELDS = ("Change", "Depends On", "Run", "Expected", "Status")
 
 
 def fail(path: Path, task_number: int, message: str) -> str:
@@ -49,9 +49,6 @@ def compact_task_errors(path: Path, index: int, metadata: str) -> list[str]:
     run = direct_field_matches(metadata, "Run")
     if len(run) == 1 and not re.fullmatch(r"`[^`]+`", run[0].group(2).strip()):
         errors.append(fail(path, index, "Run must be one exact backticked command"))
-    parallel = direct_field_matches(metadata, "Parallelizable")
-    if len(parallel) == 1 and parallel[0].group(2).strip().lower() not in {"yes", "no"}:
-        errors.append(fail(path, index, "Parallelizable must be yes or no"))
     status = direct_field_matches(metadata, "Status")
     if len(status) == 1 and status[0].group(2).strip().lower() not in {"pending", "in_progress", "completed"}:
         errors.append(fail(path, index, "Status must be pending, in_progress, or completed"))
@@ -77,6 +74,8 @@ def validate(path: Path) -> list[str]:
 
         first_heading = SECTION_HEADER.search(block)
         metadata = block[: first_heading.start()] if first_heading else block
+        if any(match.group(1).strip().casefold() == "parallelizable" for match in DIRECT_FIELD.finditer(metadata)):
+            errors.append(fail(path, index, "Parallelizable metadata is forbidden by the task contract"))
         criteria_matches = [match for match in direct_field_matches(metadata, "Criteria")]
         if len(criteria_matches) != 1 or not re.findall(r"\bC\d+\b", criteria_matches[0].group(2) if criteria_matches else ""):
             errors.append(fail(path, index, "Criteria must be an exact field in the task block and map to one or more verification IDs such as C1"))
