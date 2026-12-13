@@ -1,7 +1,7 @@
 ---
 name: specai-onboarding
 description: Use when a new user wants the shortest path to start using SpecAI in a project.
-command: "/specai-onboarding"
+command: false
 metadata:
   author: ArceApps SpecAI
   version: "2.0"

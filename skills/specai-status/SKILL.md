@@ -1,7 +1,7 @@
 ---
 name: specai-status
 description: Use when the user asks for the current feature, task, verification, or Git status.
-command: "/specai-status"
+command: false
 metadata:
   author: ArceApps SpecAI
   version: "1.0"

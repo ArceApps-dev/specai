@@ -76,10 +76,8 @@ ejecución de la plataforma o del usuario y recibe solo instrucciones de la tare
 | `/specai-finish` | Cerrar una feature aceptada y crear una PR |
 | `/specai-backlog` | Elegir una propuesta guardada para más adelante |
 | `/specai-init` | Asegura `docs/specai/project/` y opcionalmente comprueba una unidad acotada |
-| `/specai-help` | Mostrar una guía breve de comandos |
 
-Los demás comandos de uso específico aparecen en `commands/` y en la skill de
-ayuda.
+Los demás comandos específicos (`/specai-review`, `/specai-audit`) aparecen en `commands/`, y la guía breve está disponible mediante la skill `specai-help`.
 
 ## Documentación del proyecto
 

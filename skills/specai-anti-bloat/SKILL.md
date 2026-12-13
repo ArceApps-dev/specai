@@ -1,6 +1,6 @@
 ---
 name: specai-anti-bloat
-description: "Use when reviewing a diff for overengineering, auditing repository complexity, or listing // td: debt; also handles /specai-review, /specai-audit, and /specai-debt."
+description: "Use when reviewing a diff for overengineering, auditing repository complexity, or listing // td: debt; handles /specai-review and /specai-audit."
 command: false
 license: MIT
 metadata:
@@ -14,7 +14,7 @@ Choose the mode that matches the request:
 
 - `/specai-review` — review a diff; use for requests to simplify a change or find what can be deleted.
 - `/specai-audit` — audit the repository; use for requests to find bloat or overengineering across the project.
-- `/specai-debt` — inspect `// td:` markers; use for requests about deferred simplifications or shortcuts.
+- Debt inspection (on request) — inspect `// td:` markers for deferred simplifications or shortcuts.
 
 Default to read-only. This skill covers complexity only; route bugs, security issues, and performance issues to regular review.
 

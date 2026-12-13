@@ -74,9 +74,8 @@ or user, with task-specific instructions only.
 | `/specai-finish` | Close an accepted feature and open a PR |
 | `/specai-backlog` | Select a proposal saved for later |
 | `/specai-init` | Ensure `docs/specai/project/` exists and optionally check one scoped unit |
-| `/specai-help` | Show the concise command guide |
 
-Other focused commands are listed in `commands/` and the help skill.
+Other focused commands (`/specai-review`, `/specai-audit`) are listed in `commands/`, and guidance is available via the `specai-help` skill.
 
 ## Project documentation
 
